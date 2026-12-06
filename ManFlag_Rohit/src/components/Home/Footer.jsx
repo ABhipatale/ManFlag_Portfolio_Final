@@ -171,13 +171,13 @@ export default function Footer() {
           <div className="text-[11px] text-white/45 flex items-center gap-3 pt-4 border-t border-white/10">
             <div className="w-7 h-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
               <span className="text-red-500 text-[8px] font-extrabold">
-                VARS
+                ABNX
               </span>
             </div>
             <span className="leading-snug">
               Designed &amp; Crafted by{" "}
               <span className="text-white/80 font-medium">
-                Rohit Pote &amp; VARSTACK Studio
+                abnexa.in
               </span>
             </span>
           </div>
