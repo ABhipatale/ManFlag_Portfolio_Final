@@ -58,10 +58,27 @@ const ContactForm = () => {
             first step of your fitness journey.
           </p>
 
-          <div className="mt-10 space-y-3 text-sm text-black/70">
-            <p>Email : waskeganesh890@gmail.com</p>
-            <p>Phone : +91 85988 08598</p>
-            <p>Location : Kusur, India</p>
+          <div className="mt-10 space-y-3 text-sm text-white/85 leading-relaxed">
+            <p>
+              <span className="text-white/55 uppercase tracking-wider text-xs block">Email</span>
+              <a href="mailto:waskeganesh890@gmail.com" className="hover:underline">
+                waskeganesh890@gmail.com
+              </a>
+            </p>
+            <p>
+              <span className="text-white/55 uppercase tracking-wider text-xs block">Phone</span>
+              <a href="tel:+919730502098" className="hover:underline">+91 97305 02098</a>
+              {" · "}
+              <a href="tel:08598808598" className="hover:underline">085988 08598</a>
+            </p>
+            <p>
+              <span className="text-white/55 uppercase tracking-wider text-xs block">Address</span>
+              63Q2+6XX Bus Stop, Karad - Dhebewadi Rd, near Kusur, Kusur, Maharashtra 415103
+            </p>
+            <p>
+              <span className="text-white/55 uppercase tracking-wider text-xs block">Hours</span>
+              Opens 4 PM
+            </p>
           </div>
         </div>
 

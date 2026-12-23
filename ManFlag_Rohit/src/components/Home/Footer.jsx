@@ -105,6 +105,24 @@ export default function Footer() {
               Empowering strength, discipline, and real body transformations
               since 2018.
             </p>
+
+            <div className="mt-5 space-y-1.5 text-xs text-white/60 leading-relaxed max-w-[270px]">
+              <p>
+                <a href="tel:+919730502098" className="hover:text-red-500 transition-colors">
+                  +91 97305 02098
+                </a>
+                {" · "}
+                <a href="tel:08598808598" className="hover:text-red-500 transition-colors">
+                  085988 08598
+                </a>
+              </p>
+              <p className="text-[11px] text-white/45">
+                63Q2+6XX Bus Stop, Karad - Dhebewadi Rd, near Kusur, Kusur, Maharashtra 415103
+              </p>
+              <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-red-500">
+                Opens 4 PM
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center justify-between text-[10px] font-mono tracking-[0.24em] uppercase text-white/45 pt-4 border-t border-white/10">

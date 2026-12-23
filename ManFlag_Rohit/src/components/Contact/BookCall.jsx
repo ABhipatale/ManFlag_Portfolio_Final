@@ -102,7 +102,7 @@ const BookCall = () => {
             <span>CONSULTATION</span>
           </span>
           <span className="hidden sm:inline font-mono">
-            KUSUR / KARAD · MON – SAT
+            KUSUR, MAHARASHTRA · OPENS 4 PM
           </span>
         </div>
 
@@ -147,6 +147,30 @@ const BookCall = () => {
                   </div>
                 </div>
               ))}
+            </div>
+
+            {/* STUDIO CONTACT & LOCATION DETAILS */}
+            <div className="rounded-2xl border border-black/10 bg-[#fafafa] p-5 space-y-2.5 text-xs text-black/75">
+              <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-red-600 font-semibold">
+                GYM LOCATION &amp; HOURS
+              </p>
+              <p className="leading-relaxed">
+                <span className="font-semibold text-black">Address:</span>{" "}
+                63Q2+6XX Bus Stop, Karad - Dhebewadi Rd, near Kusur, Kusur, Maharashtra 415103
+              </p>
+              <p>
+                <span className="font-semibold text-black">Phone:</span>{" "}
+                <a href="tel:+919730502098" className="hover:text-red-600 transition-colors">
+                  9730502098
+                </a>
+                {" · "}
+                <a href="tel:08598808598" className="hover:text-red-600 transition-colors">
+                  085988 08598
+                </a>
+              </p>
+              <p>
+                <span className="font-semibold text-black">Hours:</span> Opens 4 PM
+              </p>
             </div>
           </div>
 
