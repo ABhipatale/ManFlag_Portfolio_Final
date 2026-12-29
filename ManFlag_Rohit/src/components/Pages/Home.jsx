@@ -7,6 +7,7 @@ import About from "../Agence/About";
 import Story from "../Projects/Story";
 import Testimonials from "../Agence/Testimonials";
 import TeamMain from "../Team/TeamMain";
+import FeaturedProducts from "../Shop/FeaturedProducts";
 import Footer from "../Home/Footer";
 import BookCall from "../Contact/BookCall";
 
@@ -63,6 +64,8 @@ const Home = () => {
       <About />
 
       <TeamMain />
+
+      <FeaturedProducts />
 
       <Story />
 

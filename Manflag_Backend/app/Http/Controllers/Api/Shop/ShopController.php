@@ -53,6 +53,24 @@ class ShopController extends Controller
         ]);
     }
 
+    public function featuredProducts(Request $request): JsonResponse
+    {
+        $limit = min(12, max(1, (int) $request->query('limit', 6)));
+
+        $products = Product::storefront()
+            ->with(['category:id,name,slug', 'images', 'activeVariants'])
+            ->where('is_featured', true)
+            ->orderBy('display_order', 'asc')
+            ->latest()
+            ->limit($limit)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $products,
+        ]);
+    }
+
     public function products(Request $request): JsonResponse
     {
         $query = Product::storefront()

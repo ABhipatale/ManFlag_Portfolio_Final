@@ -37,6 +37,7 @@ Route::prefix('shop')->group(function () {
     Route::get('/settings', [ShopController::class, 'settings']);
     Route::get('/categories', [ShopController::class, 'categories']);
     Route::get('/categories/{slug}/products', [ShopController::class, 'categoryProducts']);
+    Route::get('/featured-products', [ShopController::class, 'featuredProducts']);
     Route::get('/products', [ShopController::class, 'products']);
     Route::get('/products/{slug}', [ShopController::class, 'showProduct']);
 

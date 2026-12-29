@@ -296,4 +296,68 @@ class EcommerceApiTest extends TestCase
             'status' => 'converted',
         ]);
     }
+
+    public function test_featured_products_endpoint_respects_order_and_flags(): void
+    {
+        $cat = Category::create(['name' => 'Supplements', 'slug' => 'supplements', 'is_active' => true]);
+
+        Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Second Featured',
+            'slug' => 'second-featured',
+            'sku' => 'MF-F2',
+            'selling_price' => 1500,
+            'stock_quantity' => 10,
+            'is_active' => true,
+            'is_visible' => true,
+            'is_featured' => true,
+            'display_order' => 2,
+        ]);
+
+        Product::create([
+            'category_id' => $cat->id,
+            'name' => 'First Featured',
+            'slug' => 'first-featured',
+            'sku' => 'MF-F1',
+            'selling_price' => 1200,
+            'stock_quantity' => 10,
+            'is_active' => true,
+            'is_visible' => true,
+            'is_featured' => true,
+            'display_order' => 1,
+        ]);
+
+        Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Hidden Featured',
+            'slug' => 'hidden-featured',
+            'sku' => 'MF-F3',
+            'selling_price' => 900,
+            'stock_quantity' => 10,
+            'is_active' => false,
+            'is_visible' => true,
+            'is_featured' => true,
+            'display_order' => 0,
+        ]);
+
+        Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Non Featured',
+            'slug' => 'non-featured',
+            'sku' => 'MF-NF',
+            'selling_price' => 500,
+            'stock_quantity' => 10,
+            'is_active' => true,
+            'is_visible' => true,
+            'is_featured' => false,
+            'display_order' => 0,
+        ]);
+
+        $res = $this->getJson('/api/shop/featured-products')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->assertEquals('first-featured', $res->json('data.0.slug'));
+        $this->assertEquals('second-featured', $res->json('data.1.slug'));
+    }
 }

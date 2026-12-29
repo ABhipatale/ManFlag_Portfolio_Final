@@ -1,11 +1,15 @@
 import { useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import gsap from "gsap";
 
 const Cursor = () => {
+  const { pathname } = useLocation();
+  const isAdmin = pathname.startsWith("/admin");
   const ringRef = useRef(null);
   const dotRef = useRef(null);
 
   useEffect(() => {
+    if (isAdmin) return;
     const ring = ringRef.current;
     const dot = dotRef.current;
     if (!ring || !dot) return;
@@ -47,7 +51,9 @@ const Cursor = () => {
       document.removeEventListener("mouseover", handleOver);
       document.removeEventListener("mouseout", handleOut);
     };
-  }, []);
+  }, [isAdmin]);
+
+  if (isAdmin) return null;
 
   return (
     <>

@@ -3,6 +3,7 @@ import { ArrowUp, ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import AdminFooterLink from "../Shop/AdminFooterLink";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -286,7 +287,10 @@ export default function Footer() {
 
         {/* BOTTOM COPYRIGHT & BACK TO TOP BAR */}
         <div className="border-t border-white/10 px-6 md:px-12 py-5 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] font-mono tracking-[0.24em] uppercase text-white/45">
-          <span>© 2026 MANFLAG FITNESS · KUSUR / KARAD</span>
+          <div className="flex items-center gap-4">
+            <span>© 2026 MANFLAG FITNESS · KUSUR / KARAD</span>
+            <AdminFooterLink />
+          </div>
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}

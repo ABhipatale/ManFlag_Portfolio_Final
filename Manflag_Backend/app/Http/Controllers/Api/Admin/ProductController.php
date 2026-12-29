@@ -89,6 +89,7 @@ class ProductController extends Controller
             'specifications' => 'nullable',
             'is_active' => 'nullable|boolean',
             'is_featured' => 'nullable|boolean',
+            'display_order' => 'nullable|integer|min:0',
             'is_visible' => 'nullable|boolean',
             'variants' => 'nullable',
             'images' => 'nullable|array|max:8',
@@ -129,6 +130,7 @@ class ProductController extends Controller
                 'specifications' => $specs,
                 'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : true,
                 'is_featured' => (bool) ($validated['is_featured'] ?? false),
+                'display_order' => (int) ($validated['display_order'] ?? 0),
                 'is_visible' => array_key_exists('is_visible', $validated) ? (bool) $validated['is_visible'] : true,
             ]);
 
@@ -181,6 +183,7 @@ class ProductController extends Controller
             'specifications' => 'nullable',
             'is_active' => 'sometimes|boolean',
             'is_featured' => 'sometimes|boolean',
+            'display_order' => 'sometimes|integer|min:0',
             'is_visible' => 'sometimes|boolean',
             'variants' => 'nullable',
             'images' => 'nullable|array|max:8',
@@ -193,7 +196,7 @@ class ProductController extends Controller
                 'description', 'selling_price', 'original_price', 'stock_quantity',
                 'low_stock_threshold', 'has_variants', 'weight', 'serving_size',
                 'product_type', 'manufacturer', 'expiry_date', 'is_active',
-                'is_featured', 'is_visible',
+                'is_featured', 'display_order', 'is_visible',
             ];
 
             foreach ($fields as $field) {

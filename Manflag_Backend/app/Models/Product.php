@@ -34,6 +34,7 @@ class Product extends Model
         'specifications',
         'is_active',
         'is_featured',
+        'display_order',
         'is_visible',
     ];
 
@@ -48,6 +49,7 @@ class Product extends Model
         'specifications' => 'array',
         'is_active' => 'boolean',
         'is_featured' => 'boolean',
+        'display_order' => 'integer',
         'is_visible' => 'boolean',
     ];
 

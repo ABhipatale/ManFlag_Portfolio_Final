@@ -1,0 +1,257 @@
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Package,
+  AlertTriangle,
+  ShoppingCart,
+  IndianRupee,
+  MessageSquare,
+  CheckCircle2,
+  Clock,
+} from "lucide-react";
+import { fetchDashboard } from "../../api/adminApi";
+import { formatINR } from "../../api/shopApi";
+
+export default function AdminDashboardPage() {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetchDashboard()
+      .then((res) => setData(res.data))
+      .catch((err) => setError(err?.message || "Failed to load dashboard."))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return <p className="text-sm text-white/50 font-mono">Loading business overview...</p>;
+  }
+  if (error || !data) {
+    return <p className="text-sm text-red-400">{error || "No data available."}</p>;
+  }
+
+  const { summary, recent_orders, recent_inquiries, low_stock_alerts, best_selling, orders_by_status, daily_sales } = data;
+  const maxSale = Math.max(1, ...daily_sales.map((d) => Number(d.sales || 0)));
+
+  const cards = [
+    { label: "Total Paid Revenue", value: formatINR(summary.total_paid_revenue), sub: `Pending due: ${formatINR(summary.pending_payment)}`, Icon: IndianRupee, accent: "text-emerald-400" },
+    { label: "Today's Sales", value: formatINR(summary.today_sales), sub: `${summary.today_orders} orders today`, Icon: IndianRupee, accent: "text-red-500" },
+    { label: "Total Orders", value: summary.total_orders, sub: `${summary.pending_orders} pending · ${summary.completed_orders} completed`, Icon: ShoppingCart, accent: "text-white" },
+    { label: "Monthly Sales", value: formatINR(summary.monthly_sales), sub: `Order value: ${formatINR(summary.order_value)}`, Icon: CheckCircle2, accent: "text-emerald-400" },
+    { label: "Total Products", value: summary.total_products, sub: `${summary.active_products} active`, Icon: Package, accent: "text-white" },
+    { label: "Stock Alerts", value: summary.low_stock_products + summary.out_of_stock_products, sub: `${summary.low_stock_products} low · ${summary.out_of_stock_products} out`, Icon: AlertTriangle, accent: "text-amber-400" },
+    { label: "Total Inquiries", value: summary.total_inquiries, sub: `${summary.new_inquiries} new`, Icon: MessageSquare, accent: "text-red-400" },
+    { label: "Pending Orders", value: summary.pending_orders, sub: `${summary.cancelled_orders} cancelled`, Icon: Clock, accent: "text-amber-400" },
+  ];
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Dashboard Overview</h1>
+          <p className="text-sm text-white/50 mt-1">
+            Live metrics calculated directly from database records.
+          </p>
+        </div>
+        <div className="flex gap-2.5">
+          <Link
+            to="/admin/products"
+            className="bg-red-600 hover:bg-red-700 text-white rounded-full px-5 py-2.5 text-xs font-bold uppercase tracking-[0.16em]"
+          >
+            + Manage Products
+          </Link>
+          <Link
+            to="/admin/orders"
+            className="border border-white/15 hover:border-white text-white rounded-full px-5 py-2.5 text-xs font-bold uppercase tracking-[0.16em]"
+          >
+            View Orders
+          </Link>
+        </div>
+      </div>
+
+      {/* KPI GRID */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {cards.map(({ label, value, sub, Icon, accent }) => (
+          <div key={label} className="rounded-2xl border border-white/10 bg-[#0e0e0e] p-5 space-y-3">
+            <div className="flex items-center justify-between text-white/50">
+              <span className="text-xs font-medium">{label}</span>
+              <Icon size={17} className={accent} />
+            </div>
+            <p className={`text-2xl font-extrabold ${accent}`}>{value}</p>
+            <p className="text-[11px] text-white/45">{sub}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* CHARTS ROW */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-8 rounded-2xl border border-white/10 bg-[#0e0e0e] p-6">
+          <h2 className="text-sm font-bold uppercase tracking-wider mb-6">
+            Daily Paid Sales (Last 14 Days)
+          </h2>
+          <div className="h-52 flex items-end gap-2">
+            {daily_sales.map((d) => {
+              const pct = Math.max(4, Math.round((Number(d.sales) / maxSale) * 100));
+              return (
+                <div key={d.date} className="flex-1 flex flex-col items-center gap-2 group h-full justify-end">
+                  <div
+                    title={`${d.label}: ${formatINR(d.sales)} (${d.orders} orders)`}
+                    className={`w-full rounded-t-md transition-colors ${
+                      d.sales > 0 ? "bg-red-600 group-hover:bg-white" : "bg-white/10"
+                    }`}
+                    style={{ height: `${d.sales > 0 ? pct : 3}%` }}
+                  />
+                  <span className="text-[9px] font-mono text-white/40 truncate max-w-full">
+                    {d.label.split(" ")[0]}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 rounded-2xl border border-white/10 bg-[#0e0e0e] p-6">
+          <h2 className="text-sm font-bold uppercase tracking-wider mb-5">
+            Orders by Status
+          </h2>
+          <div className="space-y-3.5 text-sm">
+            {[
+              ["pending_confirmation", "Pending Confirmation", "bg-amber-400"],
+              ["confirmed", "Confirmed", "bg-blue-400"],
+              ["ready_for_pickup", "Ready for Pickup", "bg-purple-400"],
+              ["completed", "Completed", "bg-emerald-400"],
+              ["cancelled", "Cancelled", "bg-white/30"],
+            ].map(([key, label, barColor]) => {
+              const count = Number(orders_by_status?.[key] || 0);
+              const pct = summary.total_orders > 0 ? Math.round((count / summary.total_orders) * 100) : 0;
+              return (
+                <div key={key}>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-white/75">{label}</span>
+                    <span className="font-mono text-white">{count}</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                    <div className={`h-full ${barColor}`} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* TABLES ROW */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* RECENT ORDERS */}
+        <div className="rounded-2xl border border-white/10 bg-[#0e0e0e] p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-bold uppercase tracking-wider">Recent Orders</h2>
+            <Link to="/admin/orders" className="text-xs text-red-500 hover:underline">
+              View All
+            </Link>
+          </div>
+          {recent_orders.length === 0 ? (
+            <p className="text-xs text-white/45 py-6">No orders yet.</p>
+          ) : (
+            <div className="divide-y divide-white/10 text-sm">
+              {recent_orders.map((o) => (
+                <div key={o.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs text-red-400">{o.order_number}</p>
+                    <p className="font-semibold truncate">{o.customer_name}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-bold">{formatINR(o.total_amount)}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-white/50">
+                      {String(o.order_status).replace(/_/g, " ")}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* LOW STOCK ALERTS */}
+        <div className="rounded-2xl border border-white/10 bg-[#0e0e0e] p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-bold uppercase tracking-wider">Low &amp; Out of Stock</h2>
+            <Link to="/admin/inventory" className="text-xs text-red-500 hover:underline">
+              Update Stock
+            </Link>
+          </div>
+          {low_stock_alerts.length === 0 ? (
+            <p className="text-xs text-emerald-400 py-6">All products are well stocked.</p>
+          ) : (
+            <div className="divide-y divide-white/10 text-sm">
+              {low_stock_alerts.map((p) => (
+                <div key={p.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold truncate">{p.name}</p>
+                    <p className="text-[11px] font-mono text-white/45">{p.sku}</p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold ${
+                      p.available_stock <= 0
+                        ? "bg-red-600/20 text-red-400"
+                        : "bg-amber-500/20 text-amber-400"
+                    }`}
+                  >
+                    {p.available_stock <= 0 ? "OUT" : `${p.available_stock} left`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* BEST SELLING */}
+        <div className="rounded-2xl border border-white/10 bg-[#0e0e0e] p-6">
+          <h2 className="text-sm font-bold uppercase tracking-wider mb-4">Best-Selling Products</h2>
+          {best_selling.length === 0 ? (
+            <p className="text-xs text-white/45 py-6">No sales data yet.</p>
+          ) : (
+            <div className="divide-y divide-white/10 text-sm">
+              {best_selling.map((b, i) => (
+                <div key={i} className="py-3 flex items-center justify-between gap-3">
+                  <span className="truncate">{b.product_name}</span>
+                  <span className="text-xs font-mono text-white/75 shrink-0">
+                    {b.units_sold} sold · {formatINR(b.total_value)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* RECENT INQUIRIES */}
+        <div className="rounded-2xl border border-white/10 bg-[#0e0e0e] p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-bold uppercase tracking-wider">Recent Inquiries</h2>
+            <Link to="/admin/inquiries" className="text-xs text-red-500 hover:underline">
+              View All
+            </Link>
+          </div>
+          {recent_inquiries.length === 0 ? (
+            <p className="text-xs text-white/45 py-6">No inquiries yet.</p>
+          ) : (
+            <div className="divide-y divide-white/10 text-sm">
+              {recent_inquiries.map((inq) => (
+                <div key={inq.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold truncate">{inq.customer_name}</p>
+                    <p className="text-xs text-white/50 truncate">{inq.product_name}</p>
+                  </div>
+                  <span className="text-[10px] font-mono uppercase px-2.5 py-1 rounded-full bg-white/10 text-white/75">
+                    {inq.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
