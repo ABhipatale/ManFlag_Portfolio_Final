@@ -1,21 +1,30 @@
 import React, { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { X, Plus } from "lucide-react";
 import {
   adjustInventory,
   fetchInventory,
   fetchInventoryTransactions,
 } from "../../api/adminApi";
+import { triggerAdminRefresh } from "../../components/Admin/AdminLayout";
 
 export default function AdminInventoryPage() {
+  const [searchParams] = useSearchParams();
   const [tab, setTab] = useState("stock");
   const [rows, setRows] = useState([]);
   const [transactions, setTransactions] = useState([]);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState(searchParams.get("filter") || "all");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
   const [adj, setAdj] = useState({ type: "restock", quantity: "", reason: "" });
   const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const notify = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 2400);
+  };
 
   const loadStock = () => {
     fetchInventory({ filter, search }).then((res) => setRows(res.data || []));
@@ -30,6 +39,23 @@ export default function AdminInventoryPage() {
     else loadTx();
   }, [tab, filter, search]);
 
+  const quickRestock = async (row, qty) => {
+    try {
+      await adjustInventory({
+        product_id: row.product_id,
+        product_variant_id: row.product_variant_id,
+        type: "restock",
+        quantity: qty,
+        reason: `Quick restock (+${qty})`,
+      });
+      notify(`+${qty} added to ${row.product_name}`);
+      loadStock();
+      triggerAdminRefresh();
+    } catch (err) {
+      notify(err?.message || "Restock failed.");
+    }
+  };
+
   const handleAdjust = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -42,9 +68,11 @@ export default function AdminInventoryPage() {
         quantity: Number(adj.quantity),
         reason: adj.reason,
       });
+      notify("Stock updated.");
       setSelected(null);
       setAdj({ type: "restock", quantity: "", reason: "" });
       loadStock();
+      triggerAdminRefresh();
     } catch (err) {
       const first = err?.errors ? Object.values(err.errors).flat()[0] : null;
       setError(first || err?.message || "Adjustment failed.");
@@ -53,15 +81,25 @@ export default function AdminInventoryPage() {
     }
   };
 
+  const lowCount = rows.filter((r) => r.status === "low_stock").length;
+  const outCount = rows.filter((r) => r.status === "out_of_stock").length;
+  const reservedTotal = rows.reduce((s, r) => s + Number(r.reserved_quantity || 0), 0);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-[120] bg-emerald-600 text-white text-xs font-bold uppercase tracking-wider px-5 py-3 rounded-full shadow-2xl">
+          {toast}
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold">Inventory</h1>
-          <p className="text-sm text-white/50">Manage product and variant stock with full audit history.</p>
+          <p className="text-sm text-white/50">Use +5 / +10 for instant restocks or open Adjust for exact edits.</p>
         </div>
         <div className="inline-flex rounded-full border border-white/15 p-1 bg-[#0e0e0e]">
-          {[["stock", "Current Stock"], ["history", "History"]].map(([k, label]) => (
+          {[["stock", "Current Stock"], ["history", "Audit History"]].map(([k, label]) => (
             <button
               key={k}
               type="button"
@@ -76,6 +114,27 @@ export default function AdminInventoryPage() {
         </div>
       </div>
 
+      {tab === "stock" && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4">
+            <p className="text-[11px] text-white/50">Items Listed</p>
+            <p className="text-xl font-extrabold mt-1">{rows.length}</p>
+          </div>
+          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+            <p className="text-[11px] text-amber-300/80">Low Stock</p>
+            <p className="text-xl font-extrabold text-amber-400 mt-1">{lowCount}</p>
+          </div>
+          <div className="rounded-xl border border-red-600/25 bg-red-600/5 p-4">
+            <p className="text-[11px] text-red-300/80">Out of Stock</p>
+            <p className="text-xl font-extrabold text-red-400 mt-1">{outCount}</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4">
+            <p className="text-[11px] text-white/50">Reserved (Pending)</p>
+            <p className="text-xl font-extrabold text-white mt-1">{reservedTotal}</p>
+          </div>
+        </div>
+      )}
+
       {tab === "stock" ? (
         <>
           <div className="flex flex-col sm:flex-row gap-3">
@@ -86,20 +145,24 @@ export default function AdminInventoryPage() {
               placeholder="Search product or SKU..."
               className="flex-1 bg-[#0e0e0e] border border-white/15 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-red-600"
             />
-            <select
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              className="bg-[#0e0e0e] border border-white/15 rounded-xl px-4 py-2.5 text-sm outline-none"
-            >
-              <option value="all">All Stock Levels</option>
-              <option value="low_stock">Low Stock</option>
-              <option value="out_of_stock">Out of Stock</option>
-              <option value="in_stock">In Stock</option>
-            </select>
+            <div className="flex flex-wrap gap-2">
+              {[["all", "All"], ["low_stock", "Low Stock"], ["out_of_stock", "Out of Stock"], ["in_stock", "In Stock"]].map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setFilter(k)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                    filter === k ? "bg-red-600 border-red-600 text-white" : "border-white/15 text-white/65"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-[#0e0e0e] overflow-x-auto">
-            <table className="w-full text-sm text-left min-w-[680px]">
+            <table className="w-full text-sm text-left min-w-[760px]">
               <thead className="border-b border-white/10 text-[11px] font-mono uppercase text-white/45">
                 <tr>
                   <th className="p-4">Product / Variant</th>
@@ -108,7 +171,7 @@ export default function AdminInventoryPage() {
                   <th className="p-4">Reserved</th>
                   <th className="p-4">Available</th>
                   <th className="p-4">Status</th>
-                  <th className="p-4 text-right">Action</th>
+                  <th className="p-4 text-right">Quick Restock / Adjust</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
@@ -133,13 +196,27 @@ export default function AdminInventoryPage() {
                         {row.status.replace(/_/g, " ")}
                       </span>
                     </td>
-                    <td className="p-4 text-right">
+                    <td className="p-4 text-right whitespace-nowrap space-x-1.5">
+                      <button
+                        type="button"
+                        onClick={() => quickRestock(row, 5)}
+                        className="inline-flex items-center gap-0.5 px-2.5 py-1.5 rounded-full bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[11px] font-mono font-bold cursor-pointer transition-colors"
+                      >
+                        <Plus size={11} />5
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => quickRestock(row, 10)}
+                        className="inline-flex items-center gap-0.5 px-2.5 py-1.5 rounded-full bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[11px] font-mono font-bold cursor-pointer transition-colors"
+                      >
+                        <Plus size={11} />10
+                      </button>
                       <button
                         type="button"
                         onClick={() => { setSelected(row); setError(""); }}
-                        className="px-4 py-1.5 rounded-full border border-white/20 hover:border-red-600 hover:bg-red-600 text-xs font-semibold cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-full border border-white/20 hover:border-red-600 hover:bg-red-600 text-xs font-semibold cursor-pointer transition-colors"
                       >
-                        Adjust Stock
+                        Adjust
                       </button>
                     </td>
                   </tr>
@@ -162,7 +239,9 @@ export default function AdminInventoryPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
-              {transactions.map((tx) => (
+              {transactions.length === 0 ? (
+                <tr><td colSpan={6} className="p-8 text-center text-white/45">No stock transactions yet.</td></tr>
+              ) : transactions.map((tx) => (
                 <tr key={tx.id}>
                   <td className="p-4 text-xs text-white/55 font-mono">
                     {new Date(tx.created_at).toLocaleString()}
@@ -193,7 +272,7 @@ export default function AdminInventoryPage() {
               <button type="button" onClick={() => setSelected(null)} className="cursor-pointer"><X size={18} /></button>
             </div>
             <p className="text-xs font-mono text-white/65">
-              Current Physical: <span className="text-white font-bold">{selected.stock_quantity}</span> · Reserved: <span className="text-amber-400">{selected.reserved_quantity}</span>
+              Physical: <span className="text-white font-bold">{selected.stock_quantity}</span> · Reserved: <span className="text-amber-400">{selected.reserved_quantity}</span>
             </p>
             <form onSubmit={handleAdjust} className="space-y-4">
               <select value={adj.type} onChange={(e) => setAdj((p) => ({ ...p, type: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm">

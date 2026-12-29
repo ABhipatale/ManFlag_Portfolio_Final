@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -16,49 +16,47 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { useAdminAuth } from "../../context/AdminAuthContext";
+import { fetchDashboard } from "../../api/adminApi";
 
-const navGroups = [
-  {
-    label: null,
-    items: [
-      { to: "/admin/dashboard", label: "Dashboard", Icon: LayoutDashboard },
-    ],
-  },
-  {
-    label: "STORE",
-    items: [
-      { to: "/admin/products", label: "Products", Icon: Package },
-      { to: "/admin/categories", label: "Categories", Icon: FolderKanban },
-      { to: "/admin/inventory", label: "Inventory", Icon: Warehouse },
-    ],
-  },
-  {
-    label: "BUSINESS",
-    items: [
-      { to: "/admin/orders", label: "Orders", Icon: ShoppingCart },
-      { to: "/admin/customers", label: "Customers", Icon: Users },
-      { to: "/admin/inquiries", label: "Inquiries", Icon: MessageSquare },
-    ],
-  },
-  {
-    label: "ANALYTICS",
-    items: [
-      { to: "/admin/reports", label: "Reports", Icon: BarChart3 },
-    ],
-  },
-  {
-    label: "SETTINGS",
-    items: [
-      { to: "/admin/settings", label: "Store & Profile", Icon: Settings },
-    ],
-  },
-];
+export const triggerAdminRefresh = () => {
+  window.dispatchEvent(new Event("manflag-admin-refresh"));
+};
 
 export default function AdminLayout() {
   const { user, loading, logout } = useAdminAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [badges, setBadges] = useState({
+    pendingOrders: 0,
+    stockAlerts: 0,
+    newInquiries: 0,
+  });
+
+  const refreshBadges = useCallback(() => {
+    if (!user) return;
+    fetchDashboard()
+      .then((res) => {
+        const s = res?.data?.summary;
+        if (!s) return;
+        setBadges({
+          pendingOrders: Number(s.pending_orders || 0),
+          stockAlerts:
+            Number(s.low_stock_products || 0) + Number(s.out_of_stock_products || 0),
+          newInquiries: Number(s.new_inquiries || 0),
+        });
+      })
+      .catch(() => {});
+  }, [user]);
+
+  useEffect(() => {
+    refreshBadges();
+  }, [refreshBadges, location.pathname]);
+
+  useEffect(() => {
+    window.addEventListener("manflag-admin-refresh", refreshBadges);
+    return () => window.removeEventListener("manflag-admin-refresh", refreshBadges);
+  }, [refreshBadges]);
 
   if (loading) {
     return (
@@ -72,6 +70,56 @@ export default function AdminLayout() {
     return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
   }
 
+  const navGroups = [
+    {
+      label: null,
+      items: [
+        { to: "/admin/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+      ],
+    },
+    {
+      label: "STORE",
+      items: [
+        { to: "/admin/products", label: "Products", Icon: Package },
+        { to: "/admin/categories", label: "Categories", Icon: FolderKanban },
+        {
+          to: "/admin/inventory",
+          label: "Inventory",
+          Icon: Warehouse,
+          badge: badges.stockAlerts,
+          badgeTone: "bg-amber-500/20 text-amber-300 border-amber-500/30",
+        },
+      ],
+    },
+    {
+      label: "BUSINESS",
+      items: [
+        {
+          to: "/admin/orders",
+          label: "Orders",
+          Icon: ShoppingCart,
+          badge: badges.pendingOrders,
+          badgeTone: "bg-red-600/25 text-red-300 border-red-500/40",
+        },
+        { to: "/admin/customers", label: "Customers", Icon: Users },
+        {
+          to: "/admin/inquiries",
+          label: "Inquiries",
+          Icon: MessageSquare,
+          badge: badges.newInquiries,
+          badgeTone: "bg-red-600/25 text-red-300 border-red-500/40",
+        },
+      ],
+    },
+    {
+      label: "ANALYTICS & SETTINGS",
+      items: [
+        { to: "/admin/reports", label: "Reports", Icon: BarChart3 },
+        { to: "/admin/settings", label: "Store & Profile", Icon: Settings },
+      ],
+    },
+  ];
+
   const handleLogout = async () => {
     await logout();
     navigate("/admin/login", { replace: true });
@@ -79,7 +127,7 @@ export default function AdminLayout() {
 
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full">
-      <div className="p-5 border-b border-white/10 flex items-center justify-between">
+      <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between shrink-0">
         <Link to="/admin/dashboard" className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-full overflow-hidden border border-red-600">
             <img src="/Images/GYM2.png" alt="ManFlag" className="w-full h-full object-cover" />
@@ -102,30 +150,43 @@ export default function AdminLayout() {
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-4 space-y-6">
+      <nav className="flex-1 overflow-y-auto px-3 py-3.5 space-y-4">
         {navGroups.map((group, gi) => (
           <div key={gi}>
             {group.label && (
-              <p className="px-3 mb-2 text-[10px] font-mono tracking-[0.24em] text-white/35">
+              <p className="px-3 mb-1.5 text-[10px] font-mono tracking-[0.22em] text-white/35">
                 {group.label}
               </p>
             )}
-            <div className="space-y-1">
-              {group.items.map(({ to, label, Icon }) => {
+            <div className="space-y-0.5">
+              {group.items.map(({ to, label, Icon, badge, badgeTone }) => {
                 const active = location.pathname.startsWith(to);
                 return (
                   <Link
                     key={to}
                     to={to}
                     onClick={() => setSidebarOpen(false)}
-                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors ${
                       active
-                        ? "bg-red-600 text-white"
+                        ? "bg-red-600 text-white shadow-[0_6px_18px_rgba(220,38,38,0.28)]"
                         : "text-white/70 hover:bg-white/[0.06] hover:text-white"
                     }`}
                   >
-                    <Icon size={17} />
-                    <span>{label}</span>
+                    <span className="flex items-center gap-2.5">
+                      <Icon size={16} />
+                      <span>{label}</span>
+                    </span>
+                    {badge > 0 && (
+                      <span
+                        className={`min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-mono font-bold border flex items-center justify-center ${
+                          active
+                            ? "bg-white text-red-600 border-white"
+                            : badgeTone
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -134,21 +195,21 @@ export default function AdminLayout() {
         ))}
       </nav>
 
-      <div className="p-4 border-t border-white/10 space-y-2">
+      <div className="px-3 py-3 border-t border-white/10 space-y-1 shrink-0">
         <Link
           to="/shop"
           target="_blank"
-          className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs text-white/65 hover:text-white hover:bg-white/[0.06] transition-colors"
+          className="flex items-center justify-between px-3 py-2 rounded-xl text-xs text-white/65 hover:text-white hover:bg-white/[0.06] transition-colors"
         >
           <span>View Public Shop</span>
-          <ExternalLink size={14} />
+          <ExternalLink size={13} />
         </Link>
         <button
           type="button"
           onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-white/70 hover:text-red-400 hover:bg-red-600/10 transition-colors cursor-pointer"
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] text-white/70 hover:text-red-400 hover:bg-red-600/10 transition-colors cursor-pointer"
         >
-          <LogOut size={17} />
+          <LogOut size={16} />
           <span>Logout</span>
         </button>
       </div>
@@ -158,7 +219,7 @@ export default function AdminLayout() {
   return (
     <div className="min-h-screen bg-[#070707] text-white flex">
       {/* DESKTOP SIDEBAR */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-white/10 bg-[#0b0b0b] fixed inset-y-0 left-0 z-30">
+      <aside className="hidden lg:block w-60 shrink-0 border-r border-white/10 bg-[#0b0b0b] fixed inset-y-0 left-0 z-30">
         {renderSidebarContent()}
       </aside>
 
@@ -169,7 +230,7 @@ export default function AdminLayout() {
           onClick={() => setSidebarOpen(false)}
         >
           <aside
-            className="w-64 h-full bg-[#0b0b0b] border-r border-white/10"
+            className="w-60 h-full bg-[#0b0b0b] border-r border-white/10"
             onClick={(e) => e.stopPropagation()}
           >
             {renderSidebarContent()}
@@ -178,8 +239,8 @@ export default function AdminLayout() {
       )}
 
       {/* MAIN CONTENT */}
-      <div className="flex-1 lg:pl-64 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 h-16 border-b border-white/10 bg-[#090909]/95 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-4">
+      <div className="flex-1 lg:pl-60 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-20 h-14 border-b border-white/10 bg-[#090909]/95 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-4 print:hidden">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -188,14 +249,14 @@ export default function AdminLayout() {
             <Menu size={18} />
           </button>
 
-          <p className="text-xs font-mono uppercase tracking-[0.2em] text-white/50 truncate">
+          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-white/50 truncate">
             ManFlag Fitness · Business Manager
           </p>
 
           <div className="flex items-center gap-3">
             <div className="text-right hidden sm:block">
               <p className="text-xs font-semibold text-white leading-none">{user.name}</p>
-              <p className="text-[10px] font-mono text-red-500 uppercase mt-1">{user.role}</p>
+              <p className="text-[10px] font-mono text-red-500 uppercase mt-0.5">{user.role}</p>
             </div>
             <div className="w-8 h-8 rounded-full bg-red-600 flex items-center justify-center text-xs font-bold uppercase">
               {(user.name || "A").slice(0, 1)}

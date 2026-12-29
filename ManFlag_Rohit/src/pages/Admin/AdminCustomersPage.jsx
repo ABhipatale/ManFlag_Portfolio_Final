@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { X, Phone, Mail } from "lucide-react";
 import { fetchAdminCustomer, fetchAdminCustomers } from "../../api/adminApi";
 import { formatINR } from "../../api/shopApi";
 
@@ -20,11 +20,29 @@ export default function AdminCustomersPage() {
     setDetail(res.data);
   };
 
+  const repeatCount = customers.filter((c) => Number(c.orders_count) > 1).length;
+  const totalValue = customers.reduce((s, c) => s + Number(c.total_purchase_value || 0), 0);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold">Customers</h1>
         <p className="text-sm text-white/50">Track repeat buyers, orders, and inquiries by mobile number.</p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4">
+          <p className="text-[11px] text-white/50">Total Customers</p>
+          <p className="text-xl font-extrabold mt-1">{customers.length}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4">
+          <p className="text-[11px] text-white/50">Repeat Buyers</p>
+          <p className="text-xl font-extrabold text-red-400 mt-1">{repeatCount}</p>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4">
+          <p className="text-[11px] text-white/50">Completed Sales Value</p>
+          <p className="text-xl font-extrabold text-emerald-400 mt-1">{formatINR(totalValue)}</p>
+        </div>
       </div>
 
       <input
@@ -36,7 +54,7 @@ export default function AdminCustomersPage() {
       />
 
       <div className="rounded-2xl border border-white/10 bg-[#0e0e0e] overflow-x-auto">
-        <table className="w-full text-sm text-left min-w-[680px]">
+        <table className="w-full text-sm text-left min-w-[700px]">
           <thead className="border-b border-white/10 text-[11px] font-mono uppercase text-white/45">
             <tr>
               <th className="p-4">Name</th>
@@ -45,7 +63,7 @@ export default function AdminCustomersPage() {
               <th className="p-4">Completed</th>
               <th className="p-4">Total Value</th>
               <th className="p-4">Last Order</th>
-              <th className="p-4 text-right">Action</th>
+              <th className="p-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/10">
@@ -61,7 +79,15 @@ export default function AdminCustomersPage() {
                 <td className="p-4 text-xs text-white/55">
                   {c.last_order_date ? new Date(c.last_order_date).toLocaleDateString() : "—"}
                 </td>
-                <td className="p-4 text-right">
+                <td className="p-4 text-right whitespace-nowrap space-x-2">
+                  <a href={`tel:${c.phone}`} className="inline-flex p-2 rounded-lg border border-white/15 hover:border-emerald-500 hover:text-emerald-400 text-white/65" title="Call">
+                    <Phone size={13} />
+                  </a>
+                  {c.email && (
+                    <a href={`mailto:${c.email}`} className="inline-flex p-2 rounded-lg border border-white/15 hover:border-white text-white/65" title="Email">
+                      <Mail size={13} />
+                    </a>
+                  )}
                   <button type="button" onClick={() => openCustomer(c.id)} className="px-4 py-1.5 rounded-full border border-white/20 hover:border-red-600 text-xs cursor-pointer">
                     View
                   </button>
@@ -78,14 +104,19 @@ export default function AdminCustomersPage() {
             <div className="flex justify-between items-start border-b border-white/10 pb-3">
               <div>
                 <h2 className="text-xl font-bold">{detail.name}</h2>
-                <p className="text-xs text-white/55">{detail.phone} {detail.email ? `· ${detail.email}` : ""}</p>
+                <div className="flex items-center gap-3 text-xs text-white/55 mt-1">
+                  <a href={`tel:${detail.phone}`} className="hover:text-emerald-400 inline-flex items-center gap-1"><Phone size={12} /> {detail.phone}</a>
+                  {detail.email && <a href={`mailto:${detail.email}`} className="hover:text-white inline-flex items-center gap-1"><Mail size={12} /> {detail.email}</a>}
+                </div>
               </div>
               <button type="button" onClick={() => setDetail(null)} className="cursor-pointer"><X size={18} /></button>
             </div>
             <div>
               <h3 className="text-xs font-mono uppercase text-red-500 mb-2">Order History ({detail.orders?.length || 0})</h3>
               <div className="divide-y divide-white/10 text-sm">
-                {(detail.orders || []).map((o) => (
+                {(detail.orders || []).length === 0 ? (
+                  <p className="text-xs text-white/45 py-2">No orders.</p>
+                ) : detail.orders.map((o) => (
                   <div key={o.id} className="py-2.5 flex justify-between">
                     <span className="font-mono text-xs">{o.order_number} · {o.order_status.replace(/_/g, " ")}</span>
                     <span className="font-bold">{formatINR(o.total_amount)}</span>
@@ -96,7 +127,9 @@ export default function AdminCustomersPage() {
             <div>
               <h3 className="text-xs font-mono uppercase text-red-500 mb-2">Inquiries ({detail.inquiries?.length || 0})</h3>
               <div className="divide-y divide-white/10 text-xs text-white/75">
-                {(detail.inquiries || []).map((inq) => (
+                {(detail.inquiries || []).length === 0 ? (
+                  <p className="text-white/45 py-2">No inquiries.</p>
+                ) : detail.inquiries.map((inq) => (
                   <div key={inq.id} className="py-2">
                     <p className="font-semibold text-white">{inq.product_name} ({inq.status})</p>
                     <p>{inq.message}</p>
