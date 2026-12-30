@@ -1,9 +1,9 @@
 <?php
 
 use App\Http\Middleware\EnsureAdmin;
+use App\Http\Middleware\PlainQueryOnly;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,6 +21,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(\Illuminate\Http\Middleware\HandleCors::class);
+        $middleware->api(prepend: [PlainQueryOnly::class]);
+        $middleware->redirectGuestsTo(fn () => null); // this is only an API: answer 401, there is no login page here
         $middleware->alias([
             'admin' => EnsureAdmin::class,
         ]);
@@ -54,15 +56,6 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        $exceptions->render(function (ModelNotFoundException $e, Request $request) {
-            if ($request->expectsJson() || $request->is('api/*')) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Resource not found.',
-                ], 404);
-            }
-        });
-
         $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
@@ -76,7 +69,12 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'message' => $e->getMessage() ?: 'Request error.',
+                    'message' => match ($e->getStatusCode()) {
+                        404 => 'Resource not found.', // the original text names our PHP classes
+                        405 => 'This action is not supported.',
+                        413 => 'The file is too large.',
+                        default => $e->getMessage() ?: 'Request error.',
+                    },
                 ], $e->getStatusCode());
             }
         });

@@ -1,40 +1,24 @@
 import React from "react";
-import Navone from "../Home/Nav/Navone";
 import About from "../Agence/About";
-import Story from "../Projects/Story";
 import Footer from "../Home/Footer";
+import Navone from "../Home/Nav/Navone";
+import Story from "../Projects/Story";
+import { usePageMeta } from "../../hooks/usePageMeta";
+import { useLang } from "../../i18n/LanguageContext";
 
 const AboutPage = () => {
+  const { L } = useLang();
+  usePageMeta({
+    title: L("About Ganesh Waske and ManFlag Fitness, Karad", "गणेश वास्के आणि ManFlag Fitness, कराड"),
+    description: L("The story of founder and head coach Ganesh Waske and the ManFlag Fitness gym in Kusur, near Karad.", "संस्थापक आणि मुख्य प्रशिक्षक गणेश वास्के आणि कराडजवळील कुसूर येथील ManFlag Fitness जिमची गोष्ट."),
+  });
   return (
-    <div className="bg-black text-white min-h-screen">
+    <main className="bg-black text-white min-h-screen pt-14 md:pt-20">
       <Navone />
-
-      {/* BIG MARQUEE TYPOGRAPHY */}
-      <div className="w-full overflow-hidden bg-black pt-24 md:pt-28 pb-6 border-b border-neutral-800">
-        <div className="flex whitespace-nowrap animate-marquee text-[8vw] font-extrabold tracking-tight text-white/20">
-          <span className="mx-8">ABOUT MANFLAG</span>
-          <span className="mx-8">CREATIVE DEVELOPMENT</span>
-          <span className="mx-8">DIGITAL EXPERIENCES</span>
-          <span className="mx-8">ABOUT MANFLAG</span>
-          <span className="mx-8">CREATIVE DEVELOPMENT</span>
-          <span className="mx-8">DIGITAL EXPERIENCES</span>
-          <span className="mx-8">ABOUT MANFLAG</span>
-          <span className="mx-8">CREATIVE DEVELOPMENT</span>
-          <span className="mx-8">DIGITAL EXPERIENCES</span>
-          <span className="mx-8">ABOUT MANFLAG</span>
-          <span className="mx-8">CREATIVE DEVELOPMENT</span>
-          <span className="mx-8">DIGITAL EXPERIENCES</span>
-        </div>
-      </div>
-
-
-      <Story />
-
-
+      <Story as="h1" />
       <About />
-
       <Footer />
-    </div>
+    </main>
   );
 };
 

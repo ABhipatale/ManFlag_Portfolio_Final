@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://manflagfitness.com/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/?lang=mr</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/about</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/about"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/about?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/about?lang=mr</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/about"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/about?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/works</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/works"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/works?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/works?lang=mr</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/works"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/works?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/Gallery</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/Gallery"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/Gallery?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/Gallery?lang=mr</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/Gallery"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/Gallery?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/contact</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/contact"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/contact?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/contact?lang=mr</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/contact"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/contact?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/BookCall</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/BookCall"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/BookCall?lang=mr"/>
+  </url>
+  <url>
+    <loc>https://manflagfitness.com/BookCall?lang=mr</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://manflagfitness.com/BookCall"/>
+    <xhtml:link rel="alternate" hreflang="mr" href="https://manflagfitness.com/BookCall?lang=mr"/>
+  </url>
+</urlset>

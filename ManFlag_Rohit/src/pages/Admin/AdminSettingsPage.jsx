@@ -1,186 +1,139 @@
-import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { ExternalLink } from "lucide-react";
-import {
-  fetchAdminSettings,
-  updateAdminPassword,
-  updateAdminProfile,
-  updateAdminSettings,
-} from "../../api/adminApi";
+import React, { useState } from "react";
+import { fetchAdminSettings, updateAdminPassword, updateAdminProfile, updateAdminSettings } from "../../api/adminApi";
+import { Button, ListState, PageHeader, Panel, Switch, TextField } from "../../components/Admin/ui";
 import { useAdminAuth } from "../../context/AdminAuthContext";
+import { useFeedback } from "../../context/AdminFeedbackContext";
+import { useAdminData } from "../../hooks/useAdminData";
+import { errorText } from "../../lib/orders";
 
-export default function AdminSettingsPage() {
-  const { user, setUser } = useAdminAuth();
-  const [settings, setSettings] = useState({});
-  const [profile, setProfile] = useState({ name: user?.name || "", email: user?.email || "" });
-  const [passwords, setPasswords] = useState({
-    current_password: "",
-    new_password: "",
-    new_password_confirmation: "",
-  });
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
+const STORE_FIELDS = ["business_name", "opening_hours", "contact_number", "secondary_contact_number", "email", "shop_address", "pickup_instructions", "default_low_stock_threshold"];
+const emptyPasswords = { current_password: "", new_password: "", new_password_confirmation: "" };
 
-  useEffect(() => {
-    fetchAdminSettings().then((res) => setSettings(res.data || {}));
-  }, []);
-
-  const flash = (ok, text) => {
-    if (ok) {
-      setMsg(text);
-      setErr("");
-    } else {
-      setErr(text);
-      setMsg("");
-    }
-    setTimeout(() => {
-      setMsg("");
-      setErr("");
-    }, 3500);
-  };
-
-  const saveSettings = async (e) => {
-    e.preventDefault();
+function useSave() {
+  const { notify, fail } = useFeedback();
+  const [busy, setBusy] = useState(false);
+  const save = async (request, done) => {
+    setBusy(true);
     try {
-      const res = await updateAdminSettings(settings);
-      setSettings(res.data);
-      flash(true, "Store settings saved.");
-    } catch (error) {
-      flash(false, error?.message || "Failed to save settings.");
+      const res = await request();
+      notify(done);
+      return res;
+    } catch (err) {
+      fail(errorText(err));
+      return null;
+    } finally {
+      setBusy(false);
     }
   };
+  return [busy, save];
+}
 
-  const saveProfile = async (e) => {
-    e.preventDefault();
-    try {
-      const res = await updateAdminProfile(profile);
-      setUser(res.user);
-      flash(true, "Profile updated.");
-    } catch (error) {
-      flash(false, error?.message || "Failed to update profile.");
-    }
+function StoreSettings({ initial }) {
+  const { confirm } = useFeedback();
+  const [form, setForm] = useState(() => Object.fromEntries(STORE_FIELDS.map((k) => [k, initial[k] ?? ""])));
+  const [open, setOpen] = useState(initial.store_visible !== "0");
+  const [reserve, setReserve] = useState(initial.reserve_stock_on_order !== "0");
+  const [busy, save] = useSave();
+  const bind = (name) => ({ value: form[name], onChange: (e) => setForm((f) => ({ ...f, [name]: e.target.value })) });
+
+  const toggleOpen = async (next) => {
+    if (!next && !(await confirm({ title: "Close the online shop?", text: "Customers will see that the shop is closed and cannot order. Your other website pages and counter sales keep working.", confirmLabel: "Close online shop", danger: true }))) return;
+    if (await save(() => updateAdminSettings({ store_visible: next ? "1" : "0" }), next ? "Online shop is open" : "Online shop is closed")) setOpen(next);
   };
-
-  const savePassword = async (e) => {
-    e.preventDefault();
-    try {
-      await updateAdminPassword(passwords);
-      setPasswords({ current_password: "", new_password: "", new_password_confirmation: "" });
-      flash(true, "Password updated successfully.");
-    } catch (error) {
-      const first = error?.errors ? Object.values(error.errors).flat()[0] : null;
-      flash(false, first || error?.message || "Failed to update password.");
-    }
+  const toggleReserve = async (next) => {
+    if (await save(() => updateAdminSettings({ reserve_stock_on_order: next ? "1" : "0" }), "Saved")) setReserve(next);
   };
-
-  const isLive = settings.store_visible !== "0";
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">Settings</h1>
-        <p className="text-sm text-white/50">Configure store pickup details, preferences, and your admin login.</p>
-      </div>
+    <>
+      <Panel>
+        <Switch label={open ? "Online shop is open" : "Online shop is closed"} checked={open} disabled={busy} onChange={toggleOpen} />
+        <p className="text-sm text-white/55 mb-3">Close it for holidays or while you update prices.</p>
+        <Switch label="Keep stock aside for new online orders" checked={reserve} disabled={busy} onChange={toggleReserve} />
+        <p className="text-sm text-white/55">Stops the last piece from being sold twice before you confirm.</p>
+      </Panel>
 
-      {/* STORE STATUS BANNER */}
-      <div className={`rounded-2xl border p-4 flex items-center justify-between gap-4 ${
-        isLive ? "border-emerald-500/30 bg-emerald-500/5" : "border-amber-500/30 bg-amber-500/5"
-      }`}>
-        <div>
-          <p className={`text-xs font-mono font-bold uppercase tracking-wider ${isLive ? "text-emerald-400" : "text-amber-400"}`}>
-            Storefront: {isLive ? "Live — Visible to Customers" : "Hidden — Maintenance Mode"}
-          </p>
-          <p className="text-xs text-white/55 mt-0.5">
-            Toggle visibility inside Store Preferences below.
-          </p>
-        </div>
-        <Link to="/shop" target="_blank" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-white/20 text-xs hover:border-white shrink-0">
-          Open Shop <ExternalLink size={12} />
-        </Link>
-      </div>
+      <Panel title="Shop and pickup details">
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(() => updateAdminSettings(form), "Shop details saved");
+          }}
+        >
+          <div className="grid sm:grid-cols-2 gap-4">
+            <TextField label="Shop name" required {...bind("business_name")} />
+            <TextField label="Opening hours" {...bind("opening_hours")} />
+            <TextField label="Phone" type="tel" hint="Customers use this for WhatsApp and calls" {...bind("contact_number")} />
+            <TextField label="Second phone" type="tel" {...bind("secondary_contact_number")} />
+            <TextField label="Email" type="email" {...bind("email")} />
+            <TextField label="Warn me when stock falls to" type="number" inputMode="numeric" min="0" hint="Used for new products" {...bind("default_low_stock_threshold")} />
+          </div>
+          <TextField label="Pickup address" multiline rows={2} {...bind("shop_address")} />
+          <TextField label="Pickup instructions" multiline rows={2} hint="Shown after a customer places an order" {...bind("pickup_instructions")} />
+          <Button type="submit" busy={busy}>Save shop details</Button>
+        </form>
+      </Panel>
+    </>
+  );
+}
 
-      {msg && <p className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-4 py-3">{msg}</p>}
-      {err && <p className="text-xs text-red-400 bg-red-600/10 border border-red-600/30 rounded-xl px-4 py-3">{err}</p>}
+function MyLogin() {
+  const { user, setUser } = useAdminAuth();
+  const [profile, setProfile] = useState({ name: user.name, email: user.email });
+  const [passwords, setPasswords] = useState(emptyPasswords);
+  const [profileBusy, saveProfile] = useSave();
+  const [passwordBusy, savePassword] = useSave();
+  const bindPassword = (name) => ({ type: "password", required: true, value: passwords[name], onChange: (e) => setPasswords((p) => ({ ...p, [name]: e.target.value })) });
 
-      <form onSubmit={saveSettings} className="rounded-2xl border border-white/10 bg-[#0e0e0e] p-6 space-y-5">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-red-500">Store Information &amp; Pickup</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Business Name</label>
-            <input value={settings.business_name || ""} onChange={(e) => setSettings((s) => ({ ...s, business_name: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
+  return (
+    <>
+      <Panel title="My login">
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const res = await saveProfile(() => updateAdminProfile(profile), "Login details saved");
+            if (res) setUser(res.user);
+          }}
+        >
+          <div className="grid sm:grid-cols-2 gap-4">
+            <TextField label="Your name" required value={profile.name} onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))} />
+            <TextField label="Login email" type="email" required value={profile.email} onChange={(e) => setProfile((p) => ({ ...p, email: e.target.value }))} />
           </div>
-          <div>
-            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Opening Hours</label>
-            <input value={settings.opening_hours || ""} onChange={(e) => setSettings((s) => ({ ...s, opening_hours: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-          </div>
-          <div>
-            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Primary Phone</label>
-            <input value={settings.contact_number || ""} onChange={(e) => setSettings((s) => ({ ...s, contact_number: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-          </div>
-          <div>
-            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Secondary Phone</label>
-            <input value={settings.secondary_contact_number || ""} onChange={(e) => setSettings((s) => ({ ...s, secondary_contact_number: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-          </div>
-          <div>
-            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Store Email</label>
-            <input value={settings.email || ""} onChange={(e) => setSettings((s) => ({ ...s, email: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-          </div>
-          <div>
-            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Default Low-Stock Alert Threshold</label>
-            <input type="number" min="0" value={settings.default_low_stock_threshold || "5"} onChange={(e) => setSettings((s) => ({ ...s, default_low_stock_threshold: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-          </div>
-        </div>
-        <div>
-          <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Shop / Pickup Address</label>
-          <textarea rows={2} value={settings.shop_address || ""} onChange={(e) => setSettings((s) => ({ ...s, shop_address: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-        </div>
-        <div>
-          <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Customer Pickup Instructions</label>
-          <textarea rows={2} value={settings.pickup_instructions || ""} onChange={(e) => setSettings((s) => ({ ...s, pickup_instructions: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-        </div>
-        <div className="flex flex-wrap gap-6 text-xs pt-1">
-          <label className="inline-flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={isLive} onChange={(e) => setSettings((s) => ({ ...s, store_visible: e.target.checked ? "1" : "0" }))} className="accent-red-600" />
-            Store Visible to Public
-          </label>
-          <label className="inline-flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={settings.reserve_stock_on_order !== "0"} onChange={(e) => setSettings((s) => ({ ...s, reserve_stock_on_order: e.target.checked ? "1" : "0" }))} className="accent-red-600" />
-            Reserve Stock on Pending Orders
-          </label>
-        </div>
-        <button type="submit" className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6 py-2.5 text-xs font-bold uppercase tracking-wider cursor-pointer">
-          Save Store Settings
-        </button>
-      </form>
+          <Button type="submit" variant="secondary" busy={profileBusy}>Save login details</Button>
+        </form>
+      </Panel>
 
-      <form onSubmit={saveProfile} className="rounded-2xl border border-white/10 bg-[#0e0e0e] p-6 space-y-4">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-red-500">My Profile</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Full Name</label>
-            <input required value={profile.name} onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
+      <Panel title="Change password">
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await savePassword(() => updateAdminPassword(passwords), "Password changed. Other devices are signed out.")) setPasswords(emptyPasswords);
+          }}
+        >
+          <div className="grid sm:grid-cols-3 gap-4">
+            <TextField label="Current password" autoComplete="current-password" {...bindPassword("current_password")} />
+            <TextField label="New password" autoComplete="new-password" minLength={8} hint="At least 8 characters" {...bindPassword("new_password")} />
+            <TextField label="New password again" autoComplete="new-password" minLength={8} {...bindPassword("new_password_confirmation")} />
           </div>
-          <div>
-            <label className="text-[10px] font-mono uppercase text-white/50 block mb-1.5">Login Email</label>
-            <input required type="email" value={profile.email} onChange={(e) => setProfile((p) => ({ ...p, email: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-          </div>
-        </div>
-        <button type="submit" className="bg-white text-black hover:bg-red-600 hover:text-white rounded-full px-6 py-2.5 text-xs font-bold uppercase tracking-wider cursor-pointer">
-          Update Profile
-        </button>
-      </form>
+          <Button type="submit" variant="secondary" busy={passwordBusy}>Change password</Button>
+        </form>
+      </Panel>
+    </>
+  );
+}
 
-      <form onSubmit={savePassword} className="rounded-2xl border border-white/10 bg-[#0e0e0e] p-6 space-y-4">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-red-500">Change Password</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <input required type="password" placeholder="Current Password" value={passwords.current_password} onChange={(e) => setPasswords((p) => ({ ...p, current_password: e.target.value }))} className="bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-          <input required type="password" minLength={8} placeholder="New Password (min 8)" value={passwords.new_password} onChange={(e) => setPasswords((p) => ({ ...p, new_password: e.target.value }))} className="bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-          <input required type="password" minLength={8} placeholder="Confirm New Password" value={passwords.new_password_confirmation} onChange={(e) => setPasswords((p) => ({ ...p, new_password_confirmation: e.target.value }))} className="bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-        </div>
-        <button type="submit" className="bg-white text-black hover:bg-red-600 hover:text-white rounded-full px-6 py-2.5 text-xs font-bold uppercase tracking-wider cursor-pointer">
-          Update Password
-        </button>
-      </form>
+export default function AdminSettingsPage() {
+  const { data, error, loading, reload } = useAdminData(() => fetchAdminSettings().then((r) => r.data));
+  return (
+    <div className="space-y-4 max-w-3xl">
+      <PageHeader title="Settings" />
+      <ListState loading={loading} error={error} onRetry={reload}>
+        {data && <StoreSettings initial={data} />}
+      </ListState>
+      <MyLogin />
     </div>
   );
 }

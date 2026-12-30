@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, ShoppingBag, MessageSquare } from "lucide-react";
 import { formatINR, resolveImageUrl } from "../../api/shopApi";
+import { useLang } from "../../i18n/LanguageContext";
 
 export default function ProductCard({
   product,
@@ -9,6 +10,7 @@ export default function ProductCard({
   onInquire,
   showActions = true,
 }) {
+  const { t } = useLang();
   const primaryImage =
     product.images?.find((img) => img.is_primary)?.image_url ||
     product.images?.[0]?.image_url ||
@@ -34,7 +36,7 @@ export default function ProductCard({
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-white/25 text-xs uppercase tracking-[0.2em]">
-            No Image
+            {t("No photo yet")}
           </div>
         )}
 
@@ -44,24 +46,24 @@ export default function ProductCard({
         <div className="absolute top-3 left-3 right-3 flex items-start justify-between gap-2 pointer-events-none">
           <div className="flex flex-wrap gap-1.5">
             {product.is_featured && (
-              <span className="bg-red-600 text-white text-[9px] font-mono font-bold uppercase tracking-[0.18em] px-2.5 py-1 rounded-full">
-                Featured
+              <span className="bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-full">
+                {t("Featured")}
               </span>
             )}
             {hasDiscount && (
-              <span className="bg-white text-black text-[9px] font-mono font-bold uppercase tracking-[0.16em] px-2 py-1 rounded-full">
+              <span className="bg-white text-black text-xs font-bold px-2 py-1 rounded-full">
                 -{product.discount_percent}%
               </span>
             )}
           </div>
 
           {isOutOfStock ? (
-            <span className="bg-black/80 border border-white/20 text-white/75 text-[9px] font-mono uppercase tracking-[0.16em] px-2.5 py-1 rounded-full">
-              Out of Stock
+            <span className="bg-black/80 border border-white/20 text-white/75 text-xs px-2.5 py-1 rounded-full">
+              {t("Out of stock")}
             </span>
           ) : isLowStock ? (
-            <span className="bg-amber-500/90 text-black text-[9px] font-mono font-bold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full">
-              Low Stock
+            <span className="bg-amber-500/90 text-black text-xs font-bold px-2.5 py-1 rounded-full">
+              {t("Low stock")}
             </span>
           ) : null}
         </div>
@@ -70,10 +72,10 @@ export default function ProductCard({
       {/* BODY */}
       <div className="p-4 sm:p-5 flex flex-col flex-1 justify-between gap-4">
         <div>
-          <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-white/45 mb-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs text-white/60 mb-1.5">
             <span className="truncate">{product.brand || product.category?.name || "ManFlag"}</span>
             {!isOutOfStock && (
-              <span className="text-emerald-400 shrink-0">In Stock</span>
+              <span className="text-emerald-400 shrink-0">{t("In stock")}</span>
             )}
           </div>
 
@@ -84,7 +86,7 @@ export default function ProductCard({
           </Link>
 
           {product.short_description && (
-            <p className="hidden sm:block text-xs text-white/50 mt-1.5 line-clamp-2 leading-relaxed">
+            <p className="hidden sm:block text-sm text-white/65 mt-1.5 line-clamp-2 leading-relaxed">
               {product.short_description}
             </p>
           )}
@@ -93,6 +95,7 @@ export default function ProductCard({
         <div className="space-y-3 pt-3 border-t border-white/10">
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <span className="text-base sm:text-lg font-extrabold text-white">
+              {product.has_variants && <span className="text-xs font-medium text-white/60">{t("From")} </span>}
               {formatINR(product.selling_price)}
             </span>
             {product.original_price &&
@@ -109,17 +112,17 @@ export default function ProductCard({
                 <button
                   type="button"
                   onClick={() => onAddToCart(product)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-red-600 hover:bg-white hover:text-black text-white rounded-full px-3 py-2 text-[10px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-red-600 hover:bg-white hover:text-black text-white rounded-full px-3 min-h-11 text-sm font-bold transition-colors cursor-pointer"
                 >
                   <ShoppingBag size={13} />
-                  <span>Add</span>
+                  <span>{t("Add")}</span>
                 </button>
               ) : (
                 <Link
                   to={`/shop/product/${product.slug}`}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-white/10 hover:bg-red-600 text-white rounded-full px-3 py-2 text-[10px] font-bold uppercase tracking-[0.16em] transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-white/10 hover:bg-red-600 text-white rounded-full px-3 min-h-11 text-sm font-bold transition-colors"
                 >
-                  <span>{product.has_variants && !isOutOfStock ? "Select Option" : "View Details"}</span>
+                  <span>{product.has_variants && !isOutOfStock ? t("Choose") : t("View")}</span>
                   <ArrowUpRight size={13} />
                 </Link>
               )}
@@ -128,19 +131,20 @@ export default function ProductCard({
                 <button
                   type="button"
                   onClick={() => onInquire(product)}
-                  title="Inquire About Product"
-                  className="w-8 h-8 rounded-full border border-white/15 hover:border-red-600 hover:text-red-500 text-white/70 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  title={t("Ask about this product")}
+                  aria-label={t("Ask about {name}", { name: product.name })}
+                  className="w-11 h-11 rounded-full border border-white/15 hover:border-red-600 hover:text-red-500 text-white/70 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                 >
-                  <MessageSquare size={13} />
+                  <MessageSquare size={16} />
                 </button>
               )}
             </div>
           ) : (
             <Link
               to={`/shop/product/${product.slug}`}
-              className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/75 group-hover:text-red-500 transition-colors"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-white/75 group-hover:text-red-500 transition-colors"
             >
-              <span>View Details</span>
+              <span>{t("View Details")}</span>
               <ArrowUpRight size={14} className="group-hover:rotate-45 transition-transform" />
             </Link>
           )}

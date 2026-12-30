@@ -1,334 +1,77 @@
-import React, { useState } from "react";
-import { ArrowUpRight, Phone, Dumbbell, Flame } from "lucide-react";
-import { submitBooking } from "../../api/api";
+import React from "react";
+import { ArrowUpRight } from "lucide-react";
+import { useWhatsappForm } from "../../hooks/useWhatsappForm";
+import { useLang } from "../../i18n/LanguageContext";
+import { GOALS } from "../../lib/goals";
+import { GYM, today } from "../../lib/site";
+import { btnRedOnWhite } from "../Site/buttons";
+import { Field, GoalPicker, WhatsappNote } from "../Site/form";
+import { Lines, Reveal } from "../Site/motion";
 
-const goals = [
-  "Weight Loss",
-  "Muscle Gain",
-  "Body Transformation",
-  "Strength Training",
-];
-
-const highlights = [
-  {
-    num: "01",
-    title: "20-Minute Strategy Session",
-    desc: "Direct 1-on-1 assessment of your current physique & schedule.",
-    Icon: Phone,
-  },
-  {
-    num: "02",
-    title: "Personalized Fitness Roadmap",
-    desc: "Structured training split & nutrition targets built for you.",
-    Icon: Dumbbell,
-  },
-  {
-    num: "03",
-    title: "Body Transformation Guidance",
-    desc: "Clear milestones for fat loss, muscle gain, and strength.",
-    Icon: Flame,
-  },
-];
-
-const BookCall = () => {
-  const [selectedGoal, setSelectedGoal] = useState(null);
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    preferred_date: "",
-    preferred_time: "",
+const BookCall = ({ goal = "", as = "h2" }) => {
+  const { L, lang } = useLang();
+  const { form, errors, link, set, bind, submit } = useWhatsappForm({
+    start: { name: "", goal, date: "", time: "" },
+    check: (f) => ({
+      ...(!f.name.trim() && { name: L("Please enter your name.", "कृपया तुमचे नाव लिहा.") }),
+      ...(!f.goal && { goal: L("Please choose a goal.", "कृपया ध्येय निवडा.") }),
+      ...(!f.date && { date: L("Please choose a day.", "कृपया दिवस निवडा.") }),
+      ...(!f.time && { time: L("Please choose a time.", "कृपया वेळ निवडा.") }),
+    }),
+    write: (f) => {
+      const picked = GOALS.find((g) => g.key === f.goal);
+      const locale = lang === "mr" ? "mr-IN" : "en-IN";
+      const when = new Date(`${f.date}T${f.time}`);
+      const day = when.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
+      const time = when.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+      return L(
+        `Hi ManFlag Fitness, I would like to book a fitness call.\nName: ${f.name.trim()}\nGoal: ${picked.en}\nPreferred time: ${day}, ${time}`,
+        `नमस्कार ManFlag Fitness, मला फिटनेस कॉल बुक करायचा आहे.\nनाव: ${f.name.trim()}\nध्येय: ${picked.mr}\nसोयीची वेळ: ${day}, ${time}`
+      );
+    },
   });
 
-  const [errors, setErrors] = useState({});
-  const [status, setStatus] = useState(null);
-  const [feedback, setFeedback] = useState("");
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
-    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: null }));
-  };
-
-  const handleGoalSelect = (goal) => {
-    setSelectedGoal(goal);
-    if (errors.goal) setErrors((prev) => ({ ...prev, goal: null }));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setStatus("loading");
-    setErrors({});
-    setFeedback("");
-
-    if (!selectedGoal) {
-      setErrors({ goal: ["Please select a fitness goal."] });
-      setStatus("error");
-      setFeedback("Please fix the errors below.");
-      return;
-    }
-
-    const payload = {
-      ...form,
-      goal: selectedGoal,
-    };
-
-    try {
-      const res = await submitBooking(payload);
-      setStatus("success");
-      setFeedback(res.data.message);
-      setForm({ name: "", email: "", preferred_date: "", preferred_time: "" });
-      setSelectedGoal(null);
-    } catch (err) {
-      setStatus("error");
-      if (err.errors) {
-        setErrors(err.errors);
-        setFeedback("Please fix the errors below.");
-      } else {
-        setFeedback(err.message || "Something went wrong. Please try again.");
-      }
-    }
-  };
+  const points = [
+    [L("20 minutes, one to one", "२० मिनिटे, थेट संवाद"), L("Talk about where you are now and how much time you have.", "तुमची सध्याची स्थिती आणि तुमच्याकडे असलेला वेळ यावर बोलूया.")],
+    [L("A plan made for you", "तुमच्यासाठी खास प्लॅन"), L("Training days and food targets that fit your routine.", "तुमच्या दिनचर्येला जमतील असे ट्रेनिंगचे दिवस आणि आहाराचे लक्ष्य.")],
+    [L("Clear next steps", "पुढची स्पष्ट पावले"), L("Know what to work on first for fat loss, muscle or strength.", "फॅट लॉस, स्नायू किंवा ताकदीसाठी आधी कशावर काम करायचे ते समजेल.")],
+  ];
 
   return (
-    <section
-      id="book-call"
-      className="w-full px-6 md:px-12 lg:px-16 py-24 lg:py-32 bg-white text-black"
-    >
-      <div className="max-w-[1440px] mx-auto">
-        {/* EDITORIAL SECTION HEADER BAR */}
-        <div className="flex items-center justify-between text-[11px] tracking-[0.28em] uppercase text-black/50 pb-6 mb-12 lg:mb-16 border-b border-black/10">
-          <span className="flex items-center gap-3">
-            <span className="text-red-600 font-semibold">[ 04 ]</span>
-            <span>CONSULTATION</span>
-          </span>
-          <span className="hidden sm:inline font-mono">
-            KUSUR, MAHARASHTRA · OPENS 4 PM
-          </span>
+    <section id="book-call" className="bg-white text-black px-5 sm:px-8 lg:px-12 py-20 md:py-28 lg:py-36">
+      <div className="max-w-[1560px] mx-auto grid lg:grid-cols-12 gap-14 lg:gap-16">
+        <div className="lg:col-span-6">
+          <Lines as={as} className="display text-[clamp(2.9rem,8vw,8rem)]" lines={[L("Book your", "फिटनेस कॉल"), <span key="c" className="text-red-600">{L("fitness call", "बुक करा")}</span>]} />
+          <ul className="mt-10 lg:mt-14 max-w-xl border-t-2 border-black">
+            {points.map(([title, text], i) => (
+              <Reveal as="li" key={i} delay={i * 80} className="py-5 border-b border-black/20">
+                <p className="title text-xl lg:text-2xl">{title}</p>
+                <p className="mt-1.5 text-base lg:text-lg text-black/75 leading-relaxed">{text}</p>
+              </Reveal>
+            ))}
+          </ul>
+          <address className="not-italic mt-8 max-w-xl text-base text-black/75 leading-relaxed">
+            <a href={GYM.maps} target="_blank" rel="noreferrer" className="underline underline-offset-4 decoration-black/30 hover:text-red-700">{L(GYM.address, GYM.addressMr)}</a>
+            <p className="mt-2">
+              {L("Opens at 4 PM", "दुपारी ४ वाजता उघडते")}. <a href={`tel:${GYM.phone}`} className="font-semibold text-black whitespace-nowrap hover:text-red-700">{GYM.phoneText}</a>, <a href={`tel:${GYM.phone2}`} className="font-semibold text-black whitespace-nowrap hover:text-red-700">{GYM.phone2Text}</a>
+            </p>
+          </address>
         </div>
 
-        <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-start">
-          {/* LEFT 5 COLS: EDITORIAL PITCH */}
-          <div className="lg:col-span-5 flex flex-col justify-between gap-10">
-            <div>
-              <h2 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-[1.04] tracking-tight font-[t2]">
-                Book Your{" "}
-                <span className="text-red-600 block sm:inline">
-                  Fitness Call
-                </span>
-              </h2>
-
-              <p className="mt-6 text-base text-black/65 max-w-md leading-relaxed">
-                Schedule a quick consultation call to discuss your fitness
-                goals, training plan, and transformation strategy.
-              </p>
+        <Reveal className="lg:col-span-6">
+          <form noValidate onSubmit={submit} className="bg-[#f4f4f4] p-6 sm:p-10 lg:p-12 space-y-8">
+            <Field label={L("Your name", "तुमचे नाव")} autoComplete="name" maxLength={80} {...bind("name")} />
+            <GoalPicker value={form.goal} onChange={(v) => set("goal", v)} error={errors.goal} />
+            <div className="grid sm:grid-cols-2 gap-8">
+              <Field label={L("Day", "दिवस")} type="date" min={today()} {...bind("date")} />
+              <Field label={L("Time", "वेळ")} type="time" {...bind("time")} />
             </div>
-
-            <div className="flex flex-col divide-y divide-black/10 border-y border-black/10">
-              {highlights.map(({ num, title, desc, Icon }) => (
-                <div
-                  key={num}
-                  className="py-5 flex items-start gap-4 group"
-                >
-                  <div className="w-10 h-10 rounded-full bg-red-50 text-red-600 group-hover:bg-red-600 group-hover:text-white flex items-center justify-center shrink-0 transition-colors duration-300">
-                    <Icon size={17} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono text-red-600 font-semibold">
-                        [{num}]
-                      </span>
-                      <h3 className="text-sm font-bold tracking-wide text-black">
-                        {title}
-                      </h3>
-                    </div>
-                    <p className="text-xs text-black/55 mt-1 leading-relaxed">
-                      {desc}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* STUDIO CONTACT & LOCATION DETAILS */}
-            <div className="rounded-2xl border border-black/10 bg-[#fafafa] p-5 space-y-2.5 text-xs text-black/75">
-              <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-red-600 font-semibold">
-                GYM LOCATION &amp; HOURS
-              </p>
-              <p className="leading-relaxed">
-                <span className="font-semibold text-black">Address:</span>{" "}
-                63Q2+6XX Bus Stop, Karad - Dhebewadi Rd, near Kusur, Kusur, Maharashtra 415103
-              </p>
-              <p>
-                <span className="font-semibold text-black">Phone:</span>{" "}
-                <a href="tel:+919730502098" className="hover:text-red-600 transition-colors">
-                  9730502098
-                </a>
-                {" · "}
-                <a href="tel:08598808598" className="hover:text-red-600 transition-colors">
-                  085988 08598
-                </a>
-              </p>
-              <p>
-                <span className="font-semibold text-black">Hours:</span> Opens 4 PM
-              </p>
-            </div>
-          </div>
-
-          {/* RIGHT 7 COLS: ELEVATED FORM CARD */}
-          <div className="lg:col-span-7 bg-[#fafafa] border border-black/10 rounded-3xl p-7 sm:p-10 lg:p-12 shadow-[0_24px_70px_rgba(0,0,0,0.06)]">
-            <form className="flex flex-col gap-8" onSubmit={handleSubmit}>
-              {/* NAME & EMAIL ROW */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
-                <div>
-                  <label className="text-[10px] font-mono uppercase tracking-[0.26em] text-black/50 block mb-2">
-                    01 / Your Name
-                  </label>
-                  <input
-                    type="text"
-                    name="name"
-                    value={form.name}
-                    onChange={handleChange}
-                    placeholder="John Doe"
-                    className="w-full bg-transparent border-b border-black/25 py-3 text-sm font-medium outline-none focus:border-red-600 transition-colors"
-                  />
-                  {errors.name && (
-                    <span className="text-xs text-red-600 mt-1.5 block">
-                      {errors.name[0]}
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-mono uppercase tracking-[0.26em] text-black/50 block mb-2">
-                    02 / Email Address
-                  </label>
-                  <input
-                    type="email"
-                    name="email"
-                    value={form.email}
-                    onChange={handleChange}
-                    placeholder="john@email.com"
-                    className="w-full bg-transparent border-b border-black/25 py-3 text-sm font-medium outline-none focus:border-red-600 transition-colors"
-                  />
-                  {errors.email && (
-                    <span className="text-xs text-red-600 mt-1.5 block">
-                      {errors.email[0]}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* GOAL SELECT */}
-              <div>
-                <label className="text-[10px] font-mono uppercase tracking-[0.26em] text-black/50 mb-4 block">
-                  03 / Select Your Goal
-                </label>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {goals.map((goal, index) => {
-                    const active = selectedGoal === goal;
-                    return (
-                      <button
-                        key={index}
-                        type="button"
-                        onClick={() => handleGoalSelect(goal)}
-                        className={`flex items-center justify-between border rounded-xl px-4 py-3 text-xs font-semibold tracking-wider uppercase transition-all duration-300 cursor-pointer ${
-                          active
-                            ? "bg-red-600 text-white border-red-600 shadow-[0_10px_25px_rgba(220,38,38,0.25)]"
-                            : "bg-white text-black/80 border-black/15 hover:border-red-600 hover:text-red-600"
-                        }`}
-                      >
-                        <span>{goal}</span>
-                        <span
-                          className={`w-2 h-2 rounded-full ${
-                            active ? "bg-white" : "bg-black/15"
-                          }`}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-                {errors.goal && (
-                  <span className="text-xs text-red-600 mt-2 block">
-                    {errors.goal[0]}
-                  </span>
-                )}
-              </div>
-
-              {/* DATE & TIME ROW */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
-                <div>
-                  <label className="text-[10px] font-mono uppercase tracking-[0.26em] text-black/50 block mb-2">
-                    04 / Preferred Date
-                  </label>
-                  <input
-                    type="date"
-                    name="preferred_date"
-                    value={form.preferred_date}
-                    onChange={handleChange}
-                    className="w-full bg-transparent border-b border-black/25 py-3 text-sm font-medium outline-none focus:border-red-600 transition-colors"
-                  />
-                  {errors.preferred_date && (
-                    <span className="text-xs text-red-600 mt-1.5 block">
-                      {errors.preferred_date[0]}
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-mono uppercase tracking-[0.26em] text-black/50 block mb-2">
-                    05 / Preferred Time
-                  </label>
-                  <input
-                    type="time"
-                    name="preferred_time"
-                    value={form.preferred_time}
-                    onChange={handleChange}
-                    className="w-full bg-transparent border-b border-black/25 py-3 text-sm font-medium outline-none focus:border-red-600 transition-colors"
-                  />
-                  {errors.preferred_time && (
-                    <span className="text-xs text-red-600 mt-1.5 block">
-                      {errors.preferred_time[0]}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Feedback Banner */}
-              {feedback && (
-                <p
-                  className={`text-sm font-medium px-4 py-3 rounded-xl ${
-                    status === "success"
-                      ? "bg-green-50 text-green-700 border border-green-200"
-                      : "bg-red-50 text-red-600 border border-red-200"
-                  }`}
-                >
-                  {feedback}
-                </p>
-              )}
-
-              {/* CTA */}
-              <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-black/45">
-                  NO COMMITMENT REQUIRED
-                </span>
-                <button
-                  type="submit"
-                  disabled={status === "loading"}
-                  className="inline-flex items-center justify-center gap-3 bg-black text-white hover:bg-red-600 px-8 py-4 rounded-full text-xs font-bold uppercase tracking-[0.22em] transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed group cursor-pointer"
-                >
-                  <span>
-                    {status === "loading" ? "BOOKING..." : "BOOK MY CALL"}
-                  </span>
-                  <ArrowUpRight
-                    size={16}
-                    className="group-hover:rotate-45 transition-transform duration-300"
-                  />
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <button type="submit" className={`${btnRedOnWhite} w-full min-h-14!`}>
+              {L("Continue on WhatsApp", "WhatsApp वर पुढे जा")} <ArrowUpRight size={18} className="transition-transform duration-300 group-hover:rotate-45" />
+            </button>
+            <WhatsappNote link={link} />
+          </form>
+        </Reveal>
       </div>
     </section>
   );

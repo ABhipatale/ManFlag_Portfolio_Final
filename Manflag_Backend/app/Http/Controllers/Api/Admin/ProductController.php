@@ -6,16 +6,23 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
+use App\Models\StoreSetting;
 use App\Services\ImageUploadService;
+use App\Services\InventoryService;
+use App\Support\Limits;
+use App\Support\UniqueSlug;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class ProductController extends Controller
 {
     public function __construct(
-        private readonly ImageUploadService $imageUploadService
+        private readonly ImageUploadService $imageUploadService,
+        private readonly InventoryService $inventoryService
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -34,21 +41,33 @@ class ProductController extends Controller
             $query->where('category_id', $categoryId);
         }
 
-        if ($request->filled('status')) {
-            $query->where('is_active', $request->query('status') === 'active');
+        match ($request->query('status')) {
+            'active' => $query->where('is_active', true),
+            'inactive' => $query->where('is_active', false),
+            'archived' => $query->onlyTrashed(),
+            default => null,
+        };
+
+        if ($request->boolean('featured')) {
+            $query->where('is_featured', true);
         }
 
-        if ($stock = $request->query('stock')) {
-            if ($stock === 'out_of_stock') {
-                $query->whereRaw('(stock_quantity - reserved_quantity) <= 0')->where('has_variants', false);
-            } elseif ($stock === 'low_stock') {
-                $query->whereRaw('(stock_quantity - reserved_quantity) > 0 AND (stock_quantity - reserved_quantity) <= low_stock_threshold')
-                    ->where('has_variants', false);
-            }
+        // A product with options matches when any of its options is low or out
+        $available = '(stock_quantity - reserved_quantity)';
+        $stockCondition = match ($request->query('stock')) {
+            'out_of_stock' => "{$available} <= 0",
+            'low_stock' => "{$available} > 0 AND {$available} <= low_stock_threshold",
+            default => null,
+        };
+        if ($stockCondition) {
+            $query->where(fn ($q) => $q
+                ->where(fn ($simple) => $simple->where('has_variants', false)->whereRaw($stockCondition))
+                ->orWhere(fn ($options) => $options->where('has_variants', true)
+                    ->whereHas('variants', fn ($v) => $v->where('is_active', true)->whereRaw($stockCondition))));
         }
 
         $perPage = min(100, max(1, (int) $request->query('per_page', 15)));
-        $paginated = $query->latest()->paginate($perPage);
+        $paginated = $query->latest()->latest('id')->paginate($perPage);
 
         return response()->json([
             'success' => true,
@@ -72,14 +91,14 @@ class ProductController extends Controller
             'category_id' => 'required|integer|exists:categories,id',
             'name' => 'required|string|max:255',
             'slug' => 'nullable|string|max:255|unique:products,slug',
-            'sku' => 'required|string|max:100|unique:products,sku',
+            'sku' => 'nullable|string|max:100|unique:products,sku',
             'brand' => 'nullable|string|max:255',
             'short_description' => 'nullable|string|max:500',
-            'description' => 'nullable|string',
-            'selling_price' => 'required|numeric|min:0',
-            'original_price' => 'nullable|numeric|min:0',
-            'stock_quantity' => 'nullable|integer|min:0',
-            'low_stock_threshold' => 'nullable|integer|min:0',
+            'description' => 'nullable|string|max:' . Limits::LONG_TEXT,
+            'selling_price' => 'nullable|numeric|min:0|max:' . Limits::PRICE,
+            'original_price' => 'nullable|numeric|min:0|max:' . Limits::PRICE,
+            'stock_quantity' => 'nullable|integer|min:0|max:' . Limits::STOCK,
+            'low_stock_threshold' => 'nullable|integer|min:0|max:' . Limits::STOCK,
             'has_variants' => 'nullable|boolean',
             'weight' => 'nullable|string|max:100',
             'serving_size' => 'nullable|string|max:100',
@@ -89,7 +108,7 @@ class ProductController extends Controller
             'specifications' => 'nullable',
             'is_active' => 'nullable|boolean',
             'is_featured' => 'nullable|boolean',
-            'display_order' => 'nullable|integer|min:0',
+            'display_order' => 'nullable|integer|min:0|max:' . Limits::POSITION,
             'is_visible' => 'nullable|boolean',
             'variants' => 'nullable',
             'images' => 'nullable|array|max:8',
@@ -97,30 +116,27 @@ class ProductController extends Controller
         ]);
 
         $product = DB::transaction(function () use ($request, $validated) {
-            $slug = !empty($validated['slug']) ? Str::slug($validated['slug']) : Str::slug($validated['name']);
-            $base = $slug;
-            $counter = 1;
-            while (Product::withTrashed()->where('slug', $slug)->exists()) {
-                $slug = "{$base}-{$counter}";
-                $counter++;
-            }
+            $slug = UniqueSlug::for(Product::class, $validated['slug'] ?? $validated['name'], 'product');
 
             $specs = $this->parseJsonField($validated['specifications'] ?? null);
             $variantsData = $this->parseJsonField($validated['variants'] ?? null);
             $hasVariants = (bool) ($validated['has_variants'] ?? (!empty($variantsData)));
 
+            if (!$hasVariants && !isset($validated['selling_price'])) {
+                throw ValidationException::withMessages(['selling_price' => ['Please enter the selling price.']]);
+            }
+
             $product = Product::create([
                 'category_id' => $validated['category_id'],
                 'name' => $validated['name'],
                 'slug' => $slug,
-                'sku' => $validated['sku'],
+                'sku' => $validated['sku'] ?? $this->uniqueSku($validated['name']),
                 'brand' => $validated['brand'] ?? null,
                 'short_description' => $validated['short_description'] ?? null,
                 'description' => $validated['description'] ?? null,
-                'selling_price' => $validated['selling_price'],
+                'selling_price' => $validated['selling_price'] ?? 0,
                 'original_price' => $validated['original_price'] ?? null,
-                'stock_quantity' => $validated['stock_quantity'] ?? 0,
-                'low_stock_threshold' => $validated['low_stock_threshold'] ?? 5,
+                'low_stock_threshold' => $validated['low_stock_threshold'] ?? $this->defaultThreshold(),
                 'has_variants' => $hasVariants,
                 'weight' => $validated['weight'] ?? null,
                 'serving_size' => $validated['serving_size'] ?? null,
@@ -134,8 +150,10 @@ class ProductController extends Controller
                 'is_visible' => array_key_exists('is_visible', $validated) ? (bool) $validated['is_visible'] : true,
             ]);
 
-            if ($hasVariants && is_array($variantsData)) {
-                $this->syncVariants($product, $variantsData);
+            if ($hasVariants) {
+                $this->syncVariants($product, is_array($variantsData) ? $variantsData : []);
+            } else {
+                $this->setStock($product, null, (int) ($validated['stock_quantity'] ?? 0), 'Opening stock');
             }
 
             if ($request->hasFile('images')) {
@@ -150,7 +168,7 @@ class ProductController extends Controller
                 }
             }
 
-            return $product->load(['category:id,name,slug', 'images', 'variants']);
+            return $product->refresh()->load(['category:id,name,slug', 'images', 'variants']);
         });
 
         return response()->json([
@@ -169,11 +187,11 @@ class ProductController extends Controller
             'sku' => "sometimes|required|string|max:100|unique:products,sku,{$product->id}",
             'brand' => 'nullable|string|max:255',
             'short_description' => 'nullable|string|max:500',
-            'description' => 'nullable|string',
-            'selling_price' => 'sometimes|required|numeric|min:0',
-            'original_price' => 'nullable|numeric|min:0',
-            'stock_quantity' => 'sometimes|integer|min:0',
-            'low_stock_threshold' => 'sometimes|integer|min:0',
+            'description' => 'nullable|string|max:' . Limits::LONG_TEXT,
+            'selling_price' => 'sometimes|required|numeric|min:0|max:' . Limits::PRICE,
+            'original_price' => 'nullable|numeric|min:0|max:' . Limits::PRICE,
+            'stock_quantity' => 'sometimes|integer|min:0|max:' . Limits::STOCK,
+            'low_stock_threshold' => 'sometimes|integer|min:0|max:' . Limits::STOCK,
             'has_variants' => 'sometimes|boolean',
             'weight' => 'nullable|string|max:100',
             'serving_size' => 'nullable|string|max:100',
@@ -183,7 +201,7 @@ class ProductController extends Controller
             'specifications' => 'nullable',
             'is_active' => 'sometimes|boolean',
             'is_featured' => 'sometimes|boolean',
-            'display_order' => 'sometimes|integer|min:0',
+            'display_order' => 'sometimes|integer|min:0|max:' . Limits::POSITION,
             'is_visible' => 'sometimes|boolean',
             'variants' => 'nullable',
             'images' => 'nullable|array|max:8',
@@ -193,7 +211,7 @@ class ProductController extends Controller
         $updated = DB::transaction(function () use ($request, $validated, $product) {
             $fields = [
                 'category_id', 'name', 'sku', 'brand', 'short_description',
-                'description', 'selling_price', 'original_price', 'stock_quantity',
+                'description', 'selling_price', 'original_price',
                 'low_stock_threshold', 'has_variants', 'weight', 'serving_size',
                 'product_type', 'manufacturer', 'expiry_date', 'is_active',
                 'is_featured', 'display_order', 'is_visible',
@@ -206,7 +224,7 @@ class ProductController extends Controller
             }
 
             if (array_key_exists('slug', $validated) && $validated['slug']) {
-                $product->slug = Str::slug($validated['slug']);
+                $product->slug = UniqueSlug::for(Product::class, $validated['slug'], 'product', $product->id);
             }
 
             if (array_key_exists('specifications', $validated)) {
@@ -220,6 +238,11 @@ class ProductController extends Controller
                 if (is_array($variantsData)) {
                     $this->syncVariants($product, $variantsData);
                 }
+            }
+
+            // Stock changes go through the inventory service, so they are checked and logged
+            if (isset($validated['stock_quantity']) && !$product->has_variants) {
+                $this->setStock($product, null, (int) $validated['stock_quantity'], 'Changed in product form');
             }
 
             if ($request->hasFile('images')) {
@@ -236,7 +259,7 @@ class ProductController extends Controller
                 }
             }
 
-            return $product->load(['category:id,name,slug', 'images', 'variants']);
+            return $product->refresh()->load(['category:id,name,slug', 'images', 'variants']);
         });
 
         return response()->json([
@@ -256,6 +279,21 @@ class ProductController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Product archived safely. Historical orders remain intact.',
+        ]);
+    }
+
+    public function restore(int $id): JsonResponse
+    {
+        $product = Product::onlyTrashed()->findOrFail($id);
+        $product->restore();
+
+        // Comes back hidden, so price and stock can be checked before customers see it
+        $product->update(['is_active' => false, 'is_visible' => true]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Product restored. It stays hidden until you show it on the website.',
+            'data' => $product,
         ]);
     }
 
@@ -302,50 +340,119 @@ class ProductController extends Controller
         return $value;
     }
 
+    /**
+     * Save the full list of options for a product. Options missing from the list are removed.
+     */
     private function syncVariants(Product $product, array $variantsData): void
     {
-        $keepIds = [];
-
-        foreach ($variantsData as $item) {
-            if (empty($item['label']) || empty($item['sku']) || !isset($item['selling_price'])) {
-                continue;
-            }
-
-            if (!empty($item['id'])) {
-                $variant = ProductVariant::where('product_id', $product->id)->find($item['id']);
-                if ($variant) {
-                    $variant->update([
-                        'sku' => $item['sku'],
-                        'label' => $item['label'],
-                        'flavour' => $item['flavour'] ?? null,
-                        'size' => $item['size'] ?? null,
-                        'weight' => $item['weight'] ?? null,
-                        'selling_price' => $item['selling_price'],
-                        'original_price' => $item['original_price'] ?? null,
-                        'stock_quantity' => (int) ($item['stock_quantity'] ?? $variant->stock_quantity),
-                        'low_stock_threshold' => (int) ($item['low_stock_threshold'] ?? $variant->low_stock_threshold),
-                        'is_active' => array_key_exists('is_active', $item) ? (bool) $item['is_active'] : true,
-                    ]);
-                    $keepIds[] = $variant->id;
-                    continue;
-                }
-            }
-
-            $created = $product->variants()->create([
-                'sku' => $item['sku'],
-                'label' => $item['label'],
-                'flavour' => $item['flavour'] ?? null,
-                'size' => $item['size'] ?? null,
-                'weight' => $item['weight'] ?? null,
-                'selling_price' => $item['selling_price'],
-                'original_price' => $item['original_price'] ?? null,
-                'stock_quantity' => (int) ($item['stock_quantity'] ?? 0),
-                'low_stock_threshold' => (int) ($item['low_stock_threshold'] ?? 3),
-                'is_active' => array_key_exists('is_active', $item) ? (bool) $item['is_active'] : true,
+        if ($variantsData === []) {
+            throw ValidationException::withMessages([
+                'variants' => ['Add at least one option, or switch options off.'],
             ]);
-            $keepIds[] = $created->id;
         }
 
-        $product->variants()->whereNotIn('id', $keepIds)->delete();
+        // Options arrive as JSON text, so the request rules above never saw what is inside
+        Validator::make(['options' => array_values($variantsData)], [
+            'options' => 'max:100',
+            'options.*' => 'array',
+            'options.*.id' => 'nullable|integer',
+            'options.*.label' => 'nullable|string|max:255',
+            'options.*.sku' => 'nullable|string|max:100',
+            'options.*.flavour' => 'nullable|string|max:100',
+            'options.*.size' => 'nullable|string|max:100',
+            'options.*.weight' => 'nullable|string|max:100',
+            'options.*.selling_price' => 'nullable|numeric|min:0|max:' . Limits::PRICE,
+            'options.*.original_price' => 'nullable|numeric|min:0|max:' . Limits::PRICE,
+            'options.*.stock_quantity' => 'nullable|integer|min:0|max:' . Limits::STOCK,
+            'options.*.low_stock_threshold' => 'nullable|integer|min:0|max:' . Limits::STOCK,
+            'options.*.is_active' => 'nullable|boolean',
+        ])->validate();
+
+        $keepIds = [];
+
+        foreach (array_values($variantsData) as $index => $item) {
+            $label = trim((string) ($item['label'] ?? ''));
+            $price = $item['selling_price'] ?? null;
+            $mrp = $item['original_price'] ?? null;
+            if ($label === '' || !is_numeric($price) || $price < 0) {
+                throw ValidationException::withMessages([
+                    'variants' => ['Option ' . ($index + 1) . ' needs a name and a price.'],
+                ]);
+            }
+
+            $variant = !empty($item['id'])
+                ? ProductVariant::where('product_id', $product->id)->find($item['id'])
+                : null;
+            $isNew = $variant === null;
+            $variant ??= new ProductVariant(['product_id' => $product->id]);
+
+            $sku = trim((string) ($item['sku'] ?? '')) ?: ($variant->sku ?? $this->uniqueSku("{$product->sku} {$label}", ''));
+            if (ProductVariant::withTrashed()->where('sku', $sku)->when(!$isNew, fn ($q) => $q->whereKeyNot($variant->id))->exists()) {
+                throw ValidationException::withMessages([
+                    'variants' => ["The code \"{$sku}\" is already used. Please choose another for {$label}."],
+                ]);
+            }
+
+            $variant->fill([
+                'sku' => $sku,
+                'label' => $label,
+                'flavour' => $item['flavour'] ?? $variant->flavour,
+                'size' => $item['size'] ?? $variant->size,
+                'weight' => $item['weight'] ?? $variant->weight,
+                'selling_price' => $price,
+                'original_price' => is_numeric($mrp) ? $mrp : null,
+                'low_stock_threshold' => (int) ($item['low_stock_threshold'] ?? $variant->low_stock_threshold ?? $product->low_stock_threshold),
+                'is_active' => (bool) ($item['is_active'] ?? $variant->is_active ?? true),
+            ])->save();
+            $keepIds[] = $variant->id;
+
+            if (isset($item['stock_quantity']) && is_numeric($item['stock_quantity'])) {
+                $this->setStock($product, $variant, (int) $item['stock_quantity'], $isNew ? 'Opening stock' : 'Changed in product form');
+            }
+        }
+
+        $removed = $product->variants()->whereNotIn('id', $keepIds)->get();
+        foreach ($removed as $variant) {
+            if ($variant->reserved_quantity > 0) {
+                throw ValidationException::withMessages([
+                    'variants' => ["{$variant->label} is part of an open order. Finish or cancel that order first."],
+                ]);
+            }
+            $variant->delete();
+        }
+
+        // The product's own price is what shop filters, sorting and "From ₹" use
+        $cheapest = $product->variants()->where('is_active', true)->orderBy('selling_price')->first();
+        if ($cheapest) {
+            $product->update([
+                'selling_price' => $cheapest->selling_price,
+                'original_price' => $cheapest->original_price,
+            ]);
+        }
+    }
+
+    private function setStock(Product $product, ?ProductVariant $variant, int $quantity, string $reason): void
+    {
+        $current = (int) ($variant ? $variant->newQuery()->whereKey($variant->id)->value('stock_quantity') : $product->newQuery()->whereKey($product->id)->value('stock_quantity'));
+
+        if ($quantity !== $current) {
+            $this->inventoryService->adjustStock($product, $variant, 'correction', $quantity, $reason, request()->user()?->id);
+        }
+    }
+
+    private function uniqueSku(string $text, string $prefix = 'MF-'): string
+    {
+        $base = $prefix . Str::limit(Str::upper(Str::slug($text)) ?: 'ITEM', 60, '');
+        $sku = $base;
+        for ($n = 2; Product::withTrashed()->where('sku', $sku)->exists() || ProductVariant::withTrashed()->where('sku', $sku)->exists(); $n++) {
+            $sku = "{$base}-{$n}";
+        }
+
+        return $sku;
+    }
+
+    private function defaultThreshold(): int
+    {
+        return (int) StoreSetting::getValue('default_low_stock_threshold', '5');
     }
 }

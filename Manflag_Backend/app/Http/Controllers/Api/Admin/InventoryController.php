@@ -7,79 +7,34 @@ use App\Models\InventoryTransaction;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\InventoryService;
+use App\Services\StockSummaryService;
+use App\Support\Limits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class InventoryController extends Controller
 {
     public function __construct(
-        private readonly InventoryService $inventoryService
+        private readonly InventoryService $inventoryService,
+        private readonly StockSummaryService $stockSummary
     ) {}
 
     public function index(Request $request): JsonResponse
     {
+        $rows = $this->stockSummary->rows(trim((string) $request->query('search', '')));
         $filter = $request->query('filter', 'all');
-        $search = trim((string) $request->query('search', ''));
-
-        $products = Product::with(['category:id,name', 'variants'])
-            ->when($search, function ($q) use ($search) {
-                $q->where(function ($sq) use ($search) {
-                    $sq->where('name', 'like', "%{$search}%")
-                        ->orWhere('sku', 'like', "%{$search}%")
-                        ->orWhere('brand', 'like', "%{$search}%");
-                });
-            })
-            ->orderBy('name')
-            ->get();
-
-        $rows = [];
-        foreach ($products as $product) {
-            if ($product->has_variants && $product->variants->count() > 0) {
-                foreach ($product->variants as $variant) {
-                    $available = max(0, $variant->stock_quantity - $variant->reserved_quantity);
-                    $status = $available <= 0 ? 'out_of_stock' : ($available <= $variant->low_stock_threshold ? 'low_stock' : 'in_stock');
-                    if ($filter !== 'all' && $status !== $filter) {
-                        continue;
-                    }
-                    $rows[] = [
-                        'product_id' => $product->id,
-                        'product_variant_id' => $variant->id,
-                        'product_name' => $product->name,
-                        'variant_label' => $variant->label,
-                        'sku' => $variant->sku,
-                        'category_name' => $product->category?->name,
-                        'stock_quantity' => $variant->stock_quantity,
-                        'reserved_quantity' => $variant->reserved_quantity,
-                        'available_stock' => $available,
-                        'low_stock_threshold' => $variant->low_stock_threshold,
-                        'status' => $status,
-                    ];
-                }
-            } else {
-                $available = max(0, $product->stock_quantity - $product->reserved_quantity);
-                $status = $available <= 0 ? 'out_of_stock' : ($available <= $product->low_stock_threshold ? 'low_stock' : 'in_stock');
-                if ($filter !== 'all' && $status !== $filter) {
-                    continue;
-                }
-                $rows[] = [
-                    'product_id' => $product->id,
-                    'product_variant_id' => null,
-                    'product_name' => $product->name,
-                    'variant_label' => null,
-                    'sku' => $product->sku,
-                    'category_name' => $product->category?->name,
-                    'stock_quantity' => $product->stock_quantity,
-                    'reserved_quantity' => $product->reserved_quantity,
-                    'available_stock' => $available,
-                    'low_stock_threshold' => $product->low_stock_threshold,
-                    'status' => $status,
-                ];
-            }
-        }
 
         return response()->json([
             'success' => true,
-            'data' => $rows,
+            'data' => ($filter === 'all' ? $rows : $rows->where('status', $filter))->values(),
+            'stats' => [
+                'total' => $rows->count(),
+                'units' => (int) $rows->sum('stock_quantity'),
+                'reserved' => (int) $rows->sum('reserved_quantity'),
+                'low' => $rows->where('status', StockSummaryService::LOW)->count(),
+                'out' => $rows->where('status', StockSummaryService::OUT)->count(),
+            ],
         ]);
     }
 
@@ -89,7 +44,7 @@ class InventoryController extends Controller
             'product_id' => 'required|integer|exists:products,id',
             'product_variant_id' => 'nullable|integer|exists:product_variants,id',
             'type' => 'required|in:restock,manual_add,manual_reduce,correction,damaged,expired,return_restore',
-            'quantity' => 'required|integer',
+            'quantity' => 'required|integer|max:' . Limits::STOCK,
             'reason' => 'nullable|string|max:255',
         ]);
 
@@ -97,6 +52,12 @@ class InventoryController extends Controller
         $variant = !empty($validated['product_variant_id'])
             ? ProductVariant::where('product_id', $product->id)->findOrFail($validated['product_variant_id'])
             : null;
+
+        if ($product->has_variants && !$variant) {
+            throw ValidationException::withMessages([
+                'product_variant_id' => ['Choose which option of this product to update.'],
+            ]);
+        }
 
         $tx = $this->inventoryService->adjustStock(
             $product,
@@ -121,7 +82,7 @@ class InventoryController extends Controller
             'variant:id,label,sku',
             'order:id,order_number',
             'user:id,name',
-        ])->latest();
+        ])->latest()->latest('id');
 
         if ($productId = $request->query('product_id')) {
             $query->where('product_id', $productId);

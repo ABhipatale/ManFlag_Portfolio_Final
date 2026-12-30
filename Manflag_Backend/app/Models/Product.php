@@ -104,6 +104,9 @@ class Product extends Model
                     ->where('is_active', true)
                     ->sum(fn (ProductVariant $v) => max(0, $v->stock_quantity - $v->reserved_quantity));
             }
+            if ($this->relationLoaded('activeVariants')) {
+                return (int) $this->activeVariants->sum('available_stock');
+            }
             return (int) $this->variants()
                 ->where('is_active', true)
                 ->selectRaw('COALESCE(SUM(CASE WHEN stock_quantity > reserved_quantity THEN stock_quantity - reserved_quantity ELSE 0 END), 0) as total')

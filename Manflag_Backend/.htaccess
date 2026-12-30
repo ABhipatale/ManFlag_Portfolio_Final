@@ -1,0 +1,8 @@
+# Nothing in this folder may be opened from the web, above all not .env. Only /public is allowed (see public/.htaccess).
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?!public/) - [F,L]
+</IfModule>

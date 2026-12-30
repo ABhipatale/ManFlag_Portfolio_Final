@@ -1,66 +1,20 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
 
+/* Marathi letters. Downloaded only when Marathi text is on the page. */
 @font-face {
-    font-family: m1;
-    src: url(/Fonts/M1.otf);
-}
-@font-face {
-    font-family: M1;
-    src: url(/Fonts/M1.otf);
-}
-@font-face {
-    font-family: M2;
-    src: url(/Fonts/M2.otf);
-}
-@font-face {
-    font-family: Casta1;
-    src: url(/Fonts/Casta1.otf);
-}
-@font-face {
-    font-family: Casta2;
-    src: url(/Fonts/Casta2.otf);
-}
-@font-face {
-    font-family: t;
-    src: url(/Fonts/t.ttf);
-}
-@font-face {
-    font-family: t2;
-    src: url(/Fonts/t2.ttf);
-}
-@font-face {
-    font-family: t3;
-    src: url(/Fonts/t3.ttf);
-}
-@font-face {
-    font-family: j;
-    src: url(/Fonts/j.otf);
-}
-@font-face {
-    font-family: j2;
-    src: url(/Fonts/j2.otf);
+  font-family: "Anek Marathi";
+  src: url("./assets/fonts/anek-devanagari-marathi.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+200C-200D, U+25CC;
 }
 
-@keyframes marquee {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
-}
-
-.animate-marquee {
-  display: flex;
-  animation: marquee 20s linear infinite;
-}
-@keyframes spin-slow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-.animate-spin-slow {
-  animation: spin-slow 10s linear infinite;
+@theme {
+  --font-sans: "Archivo Variable", "Anek Marathi", "Nirmala UI", system-ui, sans-serif;
+  --font-mono: "Archivo Variable", "Anek Marathi", "Nirmala UI", system-ui, sans-serif;
+  --font-display: "Archivo Variable", "Anek Marathi", "Nirmala UI", system-ui, sans-serif;
+  --ease-lift: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html {
@@ -68,24 +22,233 @@ html {
   overflow-y: auto;
   height: auto;
   max-width: 100%;
-  background-color: #000000;
+  background-color: #000;
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
+html.hold-scroll { overflow: hidden; }
+html.lenis, html.lenis body { height: auto; }
 
 body {
   margin: 0;
   height: auto;
-  background-color: #000000;
+  background-color: #000;
   overflow: visible !important;
 }
 
-#root {
-  overflow-x: clip;
+#root { overflow-x: clip; }
+
+::selection { background-color: #dc2626; color: #fff; }
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #ef4444;
+  outline-offset: 3px;
 }
 
-::selection {
-  background-color: #dc2626;
-  color: #ffffff;
+/* ---------- Type ---------- */
+.display {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: 112%;
+  line-height: 0.92;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+  text-wrap: balance;
 }
+.title {
+  font-weight: 750;
+  font-stretch: 104%;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+
+/* Marathi: joined letters must not be spaced apart, and vowel signs need room above and below */
+html[lang="mr"] [class*="tracking-"]:not(.latin) { letter-spacing: 0; }
+html[lang="mr"] .display { font-weight: 800; font-stretch: 100%; line-height: 1.16; letter-spacing: 0; }
+html[lang="mr"] .display.latin { font-weight: 900; font-stretch: 112%; line-height: 0.92; }
+html[lang="mr"] .title { line-height: 1.32; letter-spacing: 0; }
+html[lang="mr"] :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]) { font-size: 0.8125rem; }
+html[lang="mr"] .text-xs { font-size: 0.8125rem; }
+
+/* ---------- Motion ---------- */
+/* The MANFLAG wordmarks arrive thin and narrow, then bulk up. Only for one-line text: longer text would wrap again. */
+@keyframes bulk-up {
+  from { font-weight: 200; font-stretch: 62%; }
+}
+.line { display: block; overflow: clip; overflow-clip-margin: 0.04em; padding-block: 0.12em; margin-block: -0.12em; }
+.line > span {
+  display: inline-block;
+  transform: translateY(125%);
+  transition: transform 0.95s var(--ease-lift);
+  transition-delay: calc(var(--i, 0) * 95ms);
+}
+.is-in .line > span { transform: none; }
+.latin.is-in .line > span, .is-in .latin .line > span { animation: bulk-up 1.25s var(--ease-lift) calc(var(--i, 0) * 95ms) backwards; }
+
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.8s var(--ease-lift), transform 0.8s var(--ease-lift);
+  transition-delay: var(--delay, 0ms);
+}
+.reveal.is-in { opacity: 1; transform: none; }
+
+.shutter { clip-path: inset(0 0 100% 0); transition: clip-path 1.15s var(--ease-lift); transition-delay: var(--delay, 0ms); }
+.shutter img { scale: 1.18; transition: scale 1.6s var(--ease-lift); transition-delay: var(--delay, 0ms); }
+.shutter.is-in { clip-path: inset(0); }
+.shutter.is-in img { scale: 1; }
+
+@keyframes marquee { to { transform: translateX(-50%); } }
+.animate-marquee { display: flex; width: max-content; animation: marquee var(--speed, 32s) linear infinite; }
+.marquee:hover .animate-marquee { animation-play-state: paused; }
+
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.animate-spin-slow { animation: spin-slow 10s linear infinite; }
+
+/* Page change: a red sheet lifts off the new page */
+@keyframes curtain { from { transform: none; } to { transform: translateY(-101%); } }
+.curtain { animation: curtain 0.62s cubic-bezier(0.76, 0, 0.24, 1) forwards; }
+
+/* Footer wordmark. --y: height of a letter in em, set by HeavyWord. Two faded copies trail below a lifted letter. */
+.heavy-word { display: flex; width: max-content; cursor: default; user-select: none; }
+.heavy-letter { position: relative; display: inline-block; isolation: isolate; }
+.heavy-letter > span { position: relative; z-index: 1; display: block; transform: translateY(calc(var(--y, 0) * -1em)); }
+.heavy-letter::before, .heavy-letter::after { content: attr(data-letter); position: absolute; inset: 0; opacity: calc(min(var(--y, 0) * 9, 1) * var(--fade)); }
+.heavy-letter::before { --fade: 0.16; }
+.heavy-letter::after { --fade: 0.38; transform: translateY(calc(var(--y, 0) * -0.5em)); }
+.is-waiting > .heavy-letter { opacity: 0; transition: opacity 0.18s; }
+.is-waiting > .heavy-letter.is-in { opacity: 1; }
+
+.no-bar { scrollbar-width: none; }
+.no-bar::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+  .reveal, .line > span { opacity: 1; transform: none; }
+  .shutter { clip-path: none; }
+  .shutter img { scale: 1; }
+}
+
+/* ---------- First screen ---------- */
+/* Phone and upright tablet: MAN over FLAG, the founder in the middle, the text on a black base */
+.hero {
+  --p: 0;
+  --edge: 1rem;
+  --top: 4.7rem;
+  --size: min(43.6vw, 25svh);
+  --below: calc(var(--top) + var(--size) * 1.49); /* where the word ends */
+  --head: calc(var(--below) - var(--size) * 0.34); /* top of his hair */
+  position: relative;
+  height: 100svh;
+  min-height: 560px;
+  overflow: hidden;
+  background: #c8101c;
+  color: #fff;
+}
+.hero :where(a, button):focus-visible { outline-color: #fff; }
+.hero-word {
+  position: absolute;
+  inset: var(--top) var(--edge) auto;
+  display: grid;
+  gap: calc(var(--size) * 0.05);
+  font-family: var(--font-display);
+  font-size: var(--size);
+  font-weight: 900;
+  line-height: 0.72;
+  transform: translateY(calc(var(--p) * 24svh));
+}
+.hero-row { display: flex; justify-content: space-between; }
+.hero-row-man { --wide: 75; color: #000; }
+.hero-row-flag { --wide: 65; }
+.hero-letter {
+  display: block;
+  overflow: clip;
+  overflow-clip-margin: 0.02em;
+  font-stretch: calc((var(--wide) + var(--pump, 0) * 42) * 1%);
+  transition: font-stretch 0.4s var(--ease-lift);
+}
+.hero-letter > span { display: block; transform: translateY(104%); transition: transform 0.9s var(--ease-lift) calc(var(--i) * 45ms); }
+.hero.is-in .hero-letter > span { transform: none; }
+/* Small gym photos behind him. --drift: how far each one moves while scrolling */
+.hero-tile {
+  --tall: min(30svh, 100svh - var(--below) - 15.5rem);
+  position: absolute;
+  top: calc(var(--below) + 1.1rem);
+  height: var(--tall);
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  clip-path: inset(100% 0 0 0);
+  transform: translateY(calc(var(--p) * var(--drift, 0svh)));
+  transition: clip-path 0.9s var(--ease-lift) calc(0.35s + var(--i) * 90ms);
+}
+.hero.is-in .hero-tile { clip-path: inset(0); }
+.hero-tile img { width: 100%; height: 100%; object-fit: cover; }
+.hero-tile-1 { left: var(--edge); --drift: -6svh; }
+.hero-tile-2 { right: var(--edge); margin-top: 1.6rem; --drift: 10svh; }
+.hero-tile-3, .hero-tile-4 { display: none; }
+.hero-photo {
+  position: absolute;
+  left: 50%;
+  top: var(--head);
+  /* never so small that his cut edge would show above the bottom */
+  width: max(min(86vw, 43svh), (100svh - var(--head) - 8rem) / 1.5);
+  max-width: none;
+  height: auto;
+  pointer-events: none;
+  transform: translate(-53%, calc(var(--p) * 7svh));
+}
+.hero-foot { position: absolute; inset: auto 0 0; display: grid; gap: 1rem; padding: 1.15rem 1.25rem 1.25rem; background: #000; }
+.hero-coach { display: none; }
+.hero-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.hero-book { background: #dc2626; color: #fff; }
+.hero-book:hover { background: #fff; color: #000; }
+@media (max-height: 700px) { .hero-sub { display: none; } .hero-tile { --tall: calc(100svh - var(--below) - 13rem); } }
+
+@media (min-width: 600px) and (max-aspect-ratio: 1/1) {
+  .hero { --edge: 2rem; --top: 6rem; --size: min(34vw, 26svh); }
+  .hero-row-man { --wide: 100; }
+  .hero-row-flag { --wide: 86; }
+  .hero-foot { padding: 1.75rem 2rem 2rem; grid-template-columns: 1fr auto; align-items: end; }
+}
+
+/* Laptop: one word from edge to edge, text on the red at both sides of him */
+@media (min-width: 768px) and (min-aspect-ratio: 1/1) {
+  .hero { --edge: clamp(2rem, 3.5vw, 4rem); --top: calc(4.6rem + 2.5svh); --size: min(21.6vw, 46svh); --below: calc(var(--top) + var(--size) * 0.72); }
+  .hero-word { display: flex; gap: 0; justify-content: space-between; }
+  .hero-row { display: contents; }
+  .hero-row-man, .hero-row-flag { --wide: 72; }
+  .hero-photo { width: max(min(37vw, 68svh), (100svh - var(--head)) / 1.5); }
+  .hero-tile { --tall: min(33svh, 100svh - var(--below) - 16.5rem); top: calc(var(--below) + 1.4rem); margin: 0; }
+  .hero-tile-1, .hero-tile-2 { aspect-ratio: 1; }
+  .hero-tile-1 { left: auto; right: calc(50% + 7vw); }
+  .hero-tile-2 { right: auto; left: calc(50% + 7.5vw); }
+  .hero-tile-3, .hero-tile-4 { display: block; height: calc(var(--tall) * 0.62); }
+  .hero-tile-3 { right: calc(50% + 7vw + var(--tall) + 1rem); --drift: 12svh; }
+  .hero-tile-4 { left: calc(50% + 7.5vw + var(--tall) + 1rem); top: calc(var(--below) + 1.4rem + var(--tall) * 0.38); --drift: -8svh; }
+  .hero-foot { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 var(--edge) 2.5rem; background: none; }
+  .hero-foot-text { max-width: min(25vw, 25rem); }
+  .hero-foot-side { display: grid; gap: 1.25rem; justify-items: start; }
+  .hero-coach { display: block; }
+  .hero-actions { grid-template-columns: auto; }
+  .hero-book { background: #000; }
+}
+@media (min-width: 1280px) and (min-aspect-ratio: 1/1) { .hero-actions { grid-template-columns: auto auto; } }
+@media (min-width: 768px) and (min-aspect-ratio: 1/1) and (max-height: 660px) { .hero-tile { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hero-tile { clip-path: none; } .hero-letter > span { transform: none; } }
+
+/* ---------- BMI slider: a bar with a plate on it ---------- */
+.barbell { appearance: none; height: 44px; background: linear-gradient(to right, #dc2626 var(--fill), #404040 var(--fill)) center / 100% 6px no-repeat; cursor: grab; }
+.barbell:active { cursor: grabbing; }
+.barbell::-webkit-slider-thumb { appearance: none; width: 18px; height: 42px; border-radius: 4px; background: #fff; border: 0; }
+.barbell::-moz-range-thumb { width: 18px; height: 42px; border-radius: 4px; background: #fff; border: 0; }
+
+@keyframes voice { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 -10% 0); } }
+.voice { animation: voice 0.8s var(--ease-lift); }
+
+/* ---------- Photo viewer ---------- */
+.viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: #fff; }
+.viewer::backdrop { background: rgb(0 0 0 / 0.94); }
+@keyframes viewer-in { from { opacity: 0; scale: 0.94; } }
+.viewer img { animation: viewer-in 0.45s var(--ease-lift); }

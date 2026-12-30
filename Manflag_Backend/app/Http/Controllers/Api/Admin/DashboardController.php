@@ -5,122 +5,86 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Inquiry;
 use App\Models\Order;
-use App\Models\OrderItem;
-use App\Models\Payment;
 use App\Models\Product;
+use App\Services\SalesMetricsService;
+use App\Services\StockSummaryService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        private readonly SalesMetricsService $sales,
+        private readonly StockSummaryService $stock
+    ) {}
+
     public function index(): JsonResponse
     {
-        $tz = config('app.timezone', 'Asia/Kolkata');
-        $todayStart = now($tz)->startOfDay()->utc();
-        $monthStart = now($tz)->startOfMonth()->utc();
+        $now = now();
+        $today = $now->copy()->startOfDay();
+        $month = $now->copy()->startOfMonth();
 
-        $products = Product::with(['variants', 'category:id,name'])->get();
-        $totalProducts = $products->count();
-        $activeProducts = $products->where('is_active', true)->count();
-
-        $outOfStockProducts = $products->filter(fn ($p) => $p->available_stock <= 0)->values();
-        $lowStockProducts = $products->filter(fn ($p) => $p->available_stock > 0 && $p->available_stock <= $p->low_stock_threshold)->values();
-
-        $totalOrders = Order::count();
-        $pendingOrders = Order::where('order_status', Order::STATUS_PENDING)->count();
-        $completedOrders = Order::where('order_status', Order::STATUS_COMPLETED)->count();
-        $cancelledOrders = Order::where('order_status', Order::STATUS_CANCELLED)->count();
-        $todayOrders = Order::where('created_at', '>=', $todayStart)->count();
-
-        $nonCancelledOrderValue = (float) Order::where('order_status', '!=', Order::STATUS_CANCELLED)->sum('total_amount');
-        $paidPayments = (float) Payment::where('type', 'payment')->sum('amount');
-        $refundedPayments = (float) Payment::where('type', 'refund')->sum('amount');
-        $totalPaidRevenue = max(0, round($paidPayments - $refundedPayments, 2));
-
-        $todayPaid = (float) Payment::where('type', 'payment')->where('paid_at', '>=', $todayStart)->sum('amount')
-            - (float) Payment::where('type', 'refund')->where('paid_at', '>=', $todayStart)->sum('amount');
-        $monthlyPaid = (float) Payment::where('type', 'payment')->where('paid_at', '>=', $monthStart)->sum('amount')
-            - (float) Payment::where('type', 'refund')->where('paid_at', '>=', $monthStart)->sum('amount');
-
-        $pendingPayment = max(0, round(
-            (float) Order::where('order_status', '!=', Order::STATUS_CANCELLED)
-                ->whereIn('payment_status', [Order::PAYMENT_UNPAID, Order::PAYMENT_PARTIAL])
-                ->selectRaw('COALESCE(SUM(total_amount - paid_amount), 0) as due')
-                ->value('due'),
-            2
-        ));
-
-        $totalInquiries = Inquiry::count();
-        $newInquiries = Inquiry::where('status', Inquiry::STATUS_NEW)->count();
-
-        $recentOrders = Order::withCount('items')
-            ->latest()
-            ->limit(6)
-            ->get();
-
-        $recentInquiries = Inquiry::latest()->limit(6)->get();
-
-        $bestSelling = OrderItem::query()
-            ->whereHas('order', fn ($q) => $q->where('order_status', '!=', Order::STATUS_CANCELLED))
-            ->select(
-                'product_id',
-                'product_name',
-                DB::raw('SUM(quantity) as units_sold'),
-                DB::raw('SUM(line_total) as total_value')
-            )
-            ->groupBy('product_id', 'product_name')
-            ->orderByDesc('units_sold')
-            ->limit(5)
-            ->get();
-
-        $ordersByStatus = Order::query()
-            ->select('order_status', DB::raw('COUNT(*) as count'))
-            ->groupBy('order_status')
-            ->pluck('count', 'order_status');
-
-        $dailySales = [];
-        for ($i = 13; $i >= 0; $i--) {
-            $day = now($tz)->subDays($i);
-            $start = $day->copy()->startOfDay()->utc();
-            $end = $day->copy()->endOfDay()->utc();
-            $paid = (float) Payment::where('type', 'payment')->whereBetween('paid_at', [$start, $end])->sum('amount')
-                - (float) Payment::where('type', 'refund')->whereBetween('paid_at', [$start, $end])->sum('amount');
-            $dailySales[] = [
-                'date' => $day->format('Y-m-d'),
-                'label' => $day->format('d M'),
-                'sales' => max(0, round($paid, 2)),
-                'orders' => Order::whereBetween('created_at', [$start, $end])->count(),
-            ];
-        }
+        $statusCounts = $this->statusCounts();
+        $alerts = $this->stock->alerts();
+        $byMethod = $this->sales->collectedByMethod($today, $now);
 
         return response()->json([
             'success' => true,
             'data' => [
                 'summary' => [
-                    'total_products' => $totalProducts,
-                    'active_products' => $activeProducts,
-                    'out_of_stock_products' => $outOfStockProducts->count(),
-                    'low_stock_products' => $lowStockProducts->count(),
-                    'total_orders' => $totalOrders,
-                    'pending_orders' => $pendingOrders,
-                    'completed_orders' => $completedOrders,
-                    'cancelled_orders' => $cancelledOrders,
-                    'today_orders' => $todayOrders,
-                    'order_value' => round($nonCancelledOrderValue, 2),
-                    'total_paid_revenue' => $totalPaidRevenue,
-                    'pending_payment' => $pendingPayment,
-                    'today_sales' => max(0, round($todayPaid, 2)),
-                    'monthly_sales' => max(0, round($monthlyPaid, 2)),
-                    'total_inquiries' => $totalInquiries,
-                    'new_inquiries' => $newInquiries,
+                    'total_products' => Product::count(),
+                    'active_products' => Product::where('is_active', true)->count(),
+                    'out_of_stock_products' => $alerts->where('status', StockSummaryService::OUT)->count(),
+                    'low_stock_products' => $alerts->where('status', StockSummaryService::LOW)->count(),
+                    'total_orders' => (int) $statusCounts->sum(),
+                    'pending_orders' => (int) $statusCounts->get(Order::STATUS_PENDING, 0),
+                    'ready_orders' => (int) $statusCounts->get(Order::STATUS_READY, 0),
+                    'completed_orders' => (int) $statusCounts->get(Order::STATUS_COMPLETED, 0),
+                    'cancelled_orders' => (int) $statusCounts->get(Order::STATUS_CANCELLED, 0),
+                    'today_orders' => Order::where('created_at', '>=', $today)
+                        ->where('order_status', '!=', Order::STATUS_CANCELLED)->count(),
+                    'order_value' => round((float) Order::where('order_status', '!=', Order::STATUS_CANCELLED)->sum('total_amount'), 2),
+                    'total_paid_revenue' => $this->sales->netCollected(),
+                    'pending_payment' => $this->sales->outstanding(),
+                    'today_sales' => round(array_sum($byMethod), 2),
+                    'monthly_sales' => $this->sales->netCollected($month, $now),
+                    'total_inquiries' => Inquiry::count(),
+                    'new_inquiries' => Inquiry::where('status', Inquiry::STATUS_NEW)->count(),
                 ],
-                'recent_orders' => $recentOrders,
-                'recent_inquiries' => $recentInquiries,
-                'low_stock_alerts' => $lowStockProducts->merge($outOfStockProducts)->take(8)->values(),
-                'best_selling' => $bestSelling,
-                'orders_by_status' => $ordersByStatus,
-                'daily_sales' => $dailySales,
+                'today_by_method' => (object) $byMethod,
+                // Orders that need the owner now, oldest first
+                'action_orders' => Order::with('items')
+                    ->whereIn('order_status', [Order::STATUS_PENDING, Order::STATUS_CONFIRMED, Order::STATUS_READY])
+                    ->oldest()->limit(8)->get(),
+                'open_inquiries' => Inquiry::where('status', Inquiry::STATUS_NEW)->oldest()->limit(5)->get(),
+                'recent_orders' => Order::withCount('items')->latest()->latest('id')->limit(6)->get(),
+                'low_stock_alerts' => $alerts->take(6)->values(),
+                'best_selling' => $this->sales->bestSelling(null, null, 5),
+                'orders_by_status' => $statusCounts,
+                'daily_sales' => $this->sales->daily($now->copy()->subDays(13)->startOfDay(), $now),
             ],
         ]);
+    }
+
+    /** Small payload the admin polls for menu badges and new-order alerts. */
+    public function badges(): JsonResponse
+    {
+        $statusCounts = $this->statusCounts();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'pending_orders' => (int) $statusCounts->get(Order::STATUS_PENDING, 0),
+                'ready_orders' => (int) $statusCounts->get(Order::STATUS_READY, 0),
+                'new_inquiries' => Inquiry::where('status', Inquiry::STATUS_NEW)->count(),
+                'stock_alerts' => $this->stock->alerts()->count(),
+                'latest_online_order_id' => (int) Order::where('source', Order::SOURCE_ONLINE)->max('id'),
+                'latest_inquiry_id' => (int) Inquiry::max('id'),
+            ],
+        ]);
+    }
+
+    private function statusCounts()
+    {
+        return Order::selectRaw('order_status, COUNT(*) as total')->groupBy('order_status')->pluck('total', 'order_status');
     }
 }

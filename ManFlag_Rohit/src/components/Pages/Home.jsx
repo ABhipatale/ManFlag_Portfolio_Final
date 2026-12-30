@@ -1,80 +1,57 @@
-import React, { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-
+import React, { lazy, Suspense, useState } from "react";
+import { flushSync } from "react-dom";
 import HomeLanding from "../Home/HomeLanding";
 import About from "../Agence/About";
-import Story from "../Projects/Story";
-import Testimonials from "../Agence/Testimonials";
 import TeamMain from "../Team/TeamMain";
-import FeaturedProducts from "../Shop/FeaturedProducts";
-import Footer from "../Home/Footer";
+import GymStrip from "../Home/GymStrip";
+import Story from "../Projects/Story";
+import BmiTool from "../Home/BmiTool";
 import BookCall from "../Contact/BookCall";
+import Testimonials from "../Agence/Testimonials";
+import Footer from "../Home/Footer";
+import { Marquee } from "../Site/motion";
+import { usePageMeta } from "../../hooks/usePageMeta";
+import { useLang } from "../../i18n/LanguageContext";
+import { scrollToElement } from "../../lib/scroll";
+import { SHOP_READY } from "../../lib/site";
 
-gsap.registerPlugin(ScrollTrigger);
+const FeaturedProducts = lazy(() => import("../Shop/FeaturedProducts"));
 
 const Home = () => {
-  const progressRef = useRef(null);
+  const { L } = useLang();
+  const [goal, setGoal] = useState("");
+  usePageMeta({
+    title: L("ManFlag Fitness | Gym in Kusur, Karad", "ManFlag Fitness | कुसूर, कराड येथील जिम"),
+    description: L(
+      "ManFlag Fitness is a strength and body transformation gym in Kusur, near Karad, Maharashtra. Training since 2018 with founder and head coach Ganesh Waske.",
+      "ManFlag Fitness ही कराडजवळील कुसूर येथील स्ट्रेंथ आणि बॉडी ट्रान्सफॉर्मेशन जिम आहे. २०१८ पासून, संस्थापक आणि मुख्य प्रशिक्षक गणेश वास्के यांच्या मार्गदर्शनाखाली."
+    ),
+  });
 
-  useEffect(() => {
-    const ctx = gsap.context(() => {
-      gsap.to(progressRef.current, {
-        scaleX: 1,
-        ease: "none",
-        scrollTrigger: {
-          trigger: document.documentElement,
-          start: "top top",
-          end: "bottom bottom",
-          scrub: true,
-        },
-      });
-    });
-
-    return () => ctx.revert();
-  }, []);
+  const planWithCoach = (nextGoal) => {
+    flushSync(() => setGoal(nextGoal)); // the form is rebuilt with the goal, so scroll to the new one
+    scrollToElement(document.getElementById("book-call"));
+  };
 
   return (
-    <div className="w-full bg-black text-white relative">
-      {/* TOP SCROLL PROGRESS LINE */}
-      <div
-        ref={progressRef}
-        className="fixed top-0 left-0 right-0 h-[2px] bg-red-600 origin-left scale-x-0 z-50 pointer-events-none"
-      />
-
+    <main className="w-full bg-black text-white">
       <HomeLanding />
-
-      {/* KINETIC EDITORIAL TICKER */}
-      <div className="w-full overflow-hidden bg-[#060606] border-y border-white/10 py-3.5 select-none">
-        <div className="flex whitespace-nowrap animate-marquee text-[11px] tracking-[0.35em] uppercase text-white/55 font-medium">
-          {[...Array(6)].map((_, i) => (
-            <span key={i} className="mx-8 flex items-center gap-8">
-              <span>MANFLAG FITNESS</span>
-              <span className="text-red-600">✦</span>
-              <span>STRENGTH &amp; CONDITIONING</span>
-              <span className="text-red-600">✦</span>
-              <span>EST. 2018</span>
-              <span className="text-red-600">✦</span>
-              <span>KUSUR / KARAD, INDIA</span>
-              <span className="text-red-600">✦</span>
-            </span>
-          ))}
-        </div>
-      </div>
-
+      <Marquee
+        className="bg-white text-black py-3 md:py-4 display text-xl md:text-3xl"
+        speed={36}
+        separator={<span aria-hidden="true" className="mx-5 md:mx-8 h-[0.7em] w-1.5 bg-red-600 skew-x-[-16deg]" />}
+        items={[L("Strength", "ताकद"), L("Discipline", "शिस्त"), L("Consistency", "सातत्य"), L("Transformation", "बदल")]}
+      />
       <About />
-
       <TeamMain />
-
-      <FeaturedProducts />
-
+      {SHOP_READY && <Suspense fallback={null}><FeaturedProducts /></Suspense>}
+      <GymStrip />
       <Story />
-
-      <BookCall />
-
+      <BmiTool onPlan={planWithCoach} />
+      <BookCall key={goal} goal={goal} />
       <Testimonials />
-
       <Footer />
-    </div>
+    </main>
   );
 };
 

@@ -1,72 +1,48 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import gsap from "gsap";
 
+/** A small red dot that trails the mouse and grows over things that can be clicked. */
 const Cursor = () => {
   const { pathname } = useLocation();
-  const isAdmin = pathname.startsWith("/admin");
-  const ringRef = useRef(null);
-  const dotRef = useRef(null);
+  const off = pathname.startsWith("/admin");
+  const ref = useRef(null);
 
   useEffect(() => {
-    if (isAdmin) return;
-    const ring = ringRef.current;
-    const dot = dotRef.current;
-    if (!ring || !dot) return;
+    const dot = ref.current;
+    if (!dot || !window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
+    let x = 0, y = 0, tx = 0, ty = 0, size = 1, target = 1, frame = 0;
 
-    const xRing = gsap.quickTo(ring, "x", { duration: 0.35, ease: "power3.out" });
-    const yRing = gsap.quickTo(ring, "y", { duration: 0.35, ease: "power3.out" });
-    const xDot = gsap.quickTo(dot, "x", { duration: 0.12, ease: "power3.out" });
-    const yDot = gsap.quickTo(dot, "y", { duration: 0.12, ease: "power3.out" });
-
-    const handleMove = (e) => {
-      xRing(e.clientX);
-      yRing(e.clientY);
-      xDot(e.clientX);
-      yDot(e.clientY);
+    const draw = () => {
+      x += (tx - x) * 0.22;
+      y += (ty - y) * 0.22;
+      size += (target - size) * 0.18;
+      dot.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${size})`;
+      const still = Math.abs(tx - x) + Math.abs(ty - y) < 0.2 && Math.abs(target - size) < 0.01;
+      frame = still ? 0 : requestAnimationFrame(draw); // sleeps when the mouse rests
     };
-
-    const handleOver = (e) => {
-      const target = e.target.closest("a, button, [role='button'], input, textarea");
-      if (target) {
-        gsap.to(ring, { scale: 2.2, borderColor: "#dc2626", duration: 0.25, ease: "power2.out" });
-        gsap.to(dot, { scale: 0, duration: 0.2 });
+    const wake = () => {
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    const onMove = (e) => {
+      if (!dot.style.opacity) {
+        x = e.clientX;
+        y = e.clientY;
+        dot.style.opacity = 1;
       }
+      tx = e.clientX;
+      ty = e.clientY;
+      target = e.target.closest?.("a, button, label, [role='button']") ? 4 : 1;
+      wake();
     };
-
-    const handleOut = (e) => {
-      const target = e.target.closest("a, button, [role='button'], input, textarea");
-      if (target) {
-        gsap.to(ring, { scale: 1, borderColor: "rgba(255,255,255,0.6)", duration: 0.25, ease: "power2.out" });
-        gsap.to(dot, { scale: 1, duration: 0.2 });
-      }
-    };
-
-    window.addEventListener("mousemove", handleMove);
-    document.addEventListener("mouseover", handleOver);
-    document.addEventListener("mouseout", handleOut);
-
+    window.addEventListener("mousemove", onMove, { passive: true });
     return () => {
-      window.removeEventListener("mousemove", handleMove);
-      document.removeEventListener("mouseover", handleOver);
-      document.removeEventListener("mouseout", handleOut);
+      window.removeEventListener("mousemove", onMove);
+      cancelAnimationFrame(frame);
     };
-  }, [isAdmin]);
+  }, [off]);
 
-  if (isAdmin) return null;
-
-  return (
-    <>
-      <div
-        ref={ringRef}
-        className="hidden md:block fixed top-0 left-0 w-7 h-7 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none z-[9999] border border-white/60 mix-blend-difference"
-      />
-      <div
-        ref={dotRef}
-        className="hidden md:block fixed top-0 left-0 w-1.5 h-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none z-[9999] bg-red-600"
-      />
-    </>
-  );
+  if (off) return null;
+  return <div ref={ref} aria-hidden="true" className="fixed -top-1.5 -left-1.5 w-3 h-3 rounded-full bg-red-600/70 mix-blend-screen pointer-events-none z-[9999] opacity-0" />;
 };
 
 export default Cursor;

@@ -1,158 +1,105 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { X, CheckCircle2 } from "lucide-react";
 import { submitProductInquiry } from "../../api/shopApi";
+import { isMobileNumber, rememberedCustomer } from "../../lib/customer";
+import { errorText } from "../../lib/orders";
+import { redPill, ShopField } from "./shopUi";
+import { useLang } from "../../i18n/LanguageContext";
+import { serverText } from "../../i18n/serverText";
 
 export default function InquiryModal({ product, variant = null, onClose }) {
-  const [form, setForm] = useState({
-    customer_name: "",
-    customer_phone: "",
-    message: "",
+  const { t } = useLang();
+  const [saved] = useState(rememberedCustomer);
+  const [form, setForm] = useState({ customer_name: saved.name || "", customer_phone: saved.phone || "", customer_email: "", message: "" });
+  const [errors, setErrors] = useState({});
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reference, setReference] = useState("");
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    const previous = document.activeElement;
+    panelRef.current.focus();
+    const onKey = (e) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      previous?.focus?.();
+    };
+    // Only when the dialog opens and closes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const bind = (name) => ({
+    name,
+    value: form[name],
+    error: errors[name],
+    onChange: (e) => {
+      setForm((f) => ({ ...f, [name]: e.target.value }));
+      setErrors((prev) => ({ ...prev, [name]: undefined }));
+    },
   });
-  const [status, setStatus] = useState("idle");
-  const [error, setError] = useState("");
-  const [inquiryRef, setInquiryRef] = useState("");
 
-  if (!product) return null;
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    setStatus("loading");
-    setError("");
+    setProblem("");
+    if (!isMobileNumber(form.customer_phone)) {
+      setErrors({ customer_phone: t("Please enter a valid 10-digit mobile number.") });
+      return;
+    }
+    setBusy(true);
     try {
       const res = await submitProductInquiry({
-        customer_name: form.customer_name,
-        customer_phone: form.customer_phone,
+        ...form,
         product_id: product.id,
         product_variant_id: variant?.id ?? null,
         product_name: product.name,
         variant_label: variant?.label ?? null,
-        message: form.message,
       });
-      setInquiryRef(res.data.inquiry_number);
-      setStatus("success");
+      setReference(res.data.inquiry_number);
     } catch (err) {
-      setStatus("error");
-      if (err?.errors) {
-        const first = Object.values(err.errors).flat()[0];
-        setError(first || err.message || "Please check your details.");
-      } else {
-        setError(err?.message || "Failed to submit inquiry.");
-      }
+      const fieldErrors = Object.fromEntries(Object.entries(err?.errors || {}).filter(([k]) => k in form).map(([k, v]) => [k, serverText(t, v[0])]));
+      setErrors(fieldErrors);
+      if (Object.keys(fieldErrors).length === 0) setProblem(serverText(t, errorText(err, "Your question could not be sent. Please try again.")));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-[120] bg-black/80 flex items-end sm:items-center justify-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
-        className="w-full max-w-lg bg-[#0d0d0d] border border-white/15 rounded-3xl p-6 sm:p-8 text-white relative"
-        onClick={(e) => e.stopPropagation()}
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="inquiry-title"
+        tabIndex={-1}
+        data-lenis-prevent
+        className="w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-[#0d0d0d] border border-white/15 rounded-t-3xl sm:rounded-3xl p-5 sm:p-8 text-white relative outline-none"
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close inquiry modal"
-          className="absolute top-5 right-5 w-9 h-9 rounded-full border border-white/15 hover:bg-red-600 hover:border-red-600 flex items-center justify-center transition-colors cursor-pointer"
-        >
-          <X size={16} />
+        <button type="button" onClick={onClose} aria-label={t("Close")} className="absolute top-3 right-3 w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer">
+          <X size={18} />
         </button>
 
-        {status === "success" ? (
+        {reference ? (
           <div className="py-8 text-center space-y-4">
             <CheckCircle2 size={44} className="text-emerald-400 mx-auto" />
-            <h3 className="text-2xl font-bold">Inquiry Submitted</h3>
-            <p className="text-sm text-white/65">
-              Thank you! Our team at ManFlag Fitness will contact you shortly.
-            </p>
-            <div className="inline-block bg-white/5 border border-white/15 rounded-xl px-4 py-2 text-xs font-mono tracking-widest text-red-400">
-              Ref: {inquiryRef}
-            </div>
-            <div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="mt-4 bg-white text-black hover:bg-red-600 hover:text-white rounded-full px-8 py-3 text-xs font-bold uppercase tracking-[0.2em] transition-colors cursor-pointer"
-              >
-                Done
-              </button>
-            </div>
+            <h3 id="inquiry-title" className="text-2xl font-bold">{t("We have your question")}</h3>
+            <p className="text-white/65">{t("The gym will contact you on your mobile number.")}</p>
+            <p className="text-sm text-white/55">{t("Reference")}: {reference}</p>
+            <button type="button" onClick={onClose} className={redPill}>{t("Done")}</button>
           </div>
         ) : (
           <>
-            <p className="text-[10px] font-mono uppercase tracking-[0.26em] text-red-500 font-semibold mb-2">
-              Product Inquiry
-            </p>
-            <h3 className="text-2xl font-bold pr-8">{product.name}</h3>
-            {variant && (
-              <p className="text-xs text-white/60 mt-1">
-                Variant: <span className="text-white">{variant.label}</span>
-              </p>
-            )}
-
-            <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-              <div>
-                <label className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55 block mb-2">
-                  Your Name *
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={form.customer_name}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, customer_name: e.target.value }))
-                  }
-                  placeholder="Enter your name"
-                  className="w-full bg-black border border-white/15 focus:border-red-600 rounded-xl px-4 py-3 text-sm outline-none transition-colors"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55 block mb-2">
-                  Mobile Number *
-                </label>
-                <input
-                  required
-                  type="tel"
-                  value={form.customer_phone}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, customer_phone: e.target.value }))
-                  }
-                  placeholder="e.g. 9876543210"
-                  className="w-full bg-black border border-white/15 focus:border-red-600 rounded-xl px-4 py-3 text-sm outline-none transition-colors"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-mono uppercase tracking-[0.22em] text-white/55 block mb-2">
-                  Message *
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  value={form.message}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, message: e.target.value }))
-                  }
-                  placeholder="Ask about availability, flavours, pricing, or pickup timing..."
-                  className="w-full bg-black border border-white/15 focus:border-red-600 rounded-xl px-4 py-3 text-sm outline-none transition-colors resize-none"
-                />
-              </div>
-
-              {error && (
-                <p className="text-xs text-red-400 bg-red-600/10 border border-red-600/30 rounded-xl px-3.5 py-2.5">
-                  {error}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={status === "loading"}
-                className="w-full bg-red-600 hover:bg-white hover:text-black text-white rounded-full py-3.5 text-xs font-bold uppercase tracking-[0.22em] transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                {status === "loading" ? "Sending..." : "Submit Inquiry"}
-              </button>
+            <h3 id="inquiry-title" className="text-2xl font-bold pr-10">{t("Ask about {name}", { name: product.name })}</h3>
+            {variant && <p className="text-sm text-white/60 mt-1">{variant.label}</p>}
+            <form onSubmit={submit} className="mt-6 space-y-5">
+              <ShopField label={t("Your question")} multiline required rows={3} minLength={5} maxLength={1500} {...bind("message")} />
+              <ShopField label={t("Your name")} required autoComplete="name" maxLength={255} {...bind("customer_name")} />
+              <ShopField label={t("Mobile number")} required type="tel" inputMode="tel" autoComplete="tel" placeholder={t("10-digit number")} {...bind("customer_phone")} />
+              <ShopField label={t("Email (optional)")} type="email" autoComplete="email" {...bind("customer_email")} />
+              {problem && <p role="alert" className="text-sm text-red-300 bg-red-600/10 border border-red-600/40 rounded-xl px-4 py-3">{problem}</p>}
+              <button type="submit" disabled={busy} className={`${redPill} w-full`}>{busy ? t("Sending…") : t("Send question")}</button>
             </form>
           </>
         )}

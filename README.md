@@ -1,6 +1,6 @@
 # ManFlag Fitness — Gym Portfolio Website
 
-A modern, static **Frontend-only** fitness portfolio website for **ManFlag Fitness** (Kusur / Karad, India), built with **React**, **Vite**, **Tailwind CSS**, **GSAP**, and **Lenis**.
+The website, shop and admin panel of **ManFlag Fitness** (Kusur / Karad, India), built with **React**, **Vite** and **Tailwind CSS**. The shop's server uses **Laravel** and **MySQL**.
 
 ---
 
@@ -8,7 +8,9 @@ A modern, static **Frontend-only** fitness portfolio website for **ManFlag Fitne
 
 ```text
 ManFlag/
-├── ManFlag_Rohit/      # Frontend website (React + Vite)
+├── ManFlag_Rohit/      # Website, shop and admin screens (React + Vite)
+├── Manflag_Backend/    # Shop server and database (Laravel)
+├── DEPLOY.md           # How to go live
 └── README.md           # Project guide
 ```
 
@@ -36,8 +38,17 @@ The website will open locally (e.g., `http://localhost:5173`).
 
 ---
 
-## Deploying to Vercel
+To use the shop and admin locally, also start the server:
 
-1. Import this GitHub repository in **Vercel**.
-2. Set **Root Directory** to `ManFlag_Rohit`.
-3. Click **Deploy** — Vercel automatically runs `npm run build` and serves `dist`. No backend or environment variables are needed.
+```bash
+cd Manflag_Backend
+composer install
+php artisan migrate --seed
+php artisan serve --port=8001
+```
+
+---
+
+## Going Live
+
+The live website runs on Hostinger. Follow [DEPLOY.md](DEPLOY.md).

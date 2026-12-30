@@ -1,289 +1,71 @@
-import { useEffect, useRef, useState } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowDownRight, Dumbbell, Pause, Play } from "lucide-react";
-
-gsap.registerPlugin(ScrollTrigger);
+import React, { useEffect, useRef, useState } from "react";
+import { useLang } from "../../i18n/LanguageContext";
+import { Lines, Photo, Reveal } from "../Site/motion";
 
 const chapters = [
   {
-    num: "01",
-    label: "THE SPARK",
-    title: "From Passion to Purpose",
-    text: "Driven by discipline and passion for fitness, I transformed my own journey of strength and self-belief into a profession. For me, training is not just about lifting weights — it is about building confidence, consistency, and character. Every session is a step toward unlocking hidden potential and creating a stronger mindset.",
-    highlight: "BUILDING CONFIDENCE · CONSISTENCY · CHARACTER",
+    photo: "founder-portrait",
+    en: ["From passion to purpose", "Driven by discipline and a love for fitness, I turned my own journey of strength and self-belief into my profession. Training is not just about lifting weights. It builds confidence, consistency and character. Every session is a step toward a stronger mind."],
+    mr: ["आवडीतून ध्येयाकडे", "शिस्त आणि फिटनेसच्या आवडीतून मी माझ्या ताकदीच्या आणि आत्मविश्वासाच्या प्रवासालाच माझा व्यवसाय बनवले. ट्रेनिंग म्हणजे फक्त वजन उचलणे नाही. त्यातून आत्मविश्वास, सातत्य आणि चारित्र्य घडते. प्रत्येक सेशन म्हणजे अधिक मजबूत मनाकडे टाकलेले एक पाऊल."],
   },
   {
-    num: "02",
-    label: "THE PHILOSOPHY",
-    title: "Strength Meets Resilience",
-    text: "I believe true fitness is a balance of physical strength, mental resilience, and lifestyle discipline. Using modern training methods, functional workouts, and personalized programs, I help individuals reshape their bodies and redefine their limits. My coaching philosophy is rooted in real results, sustainable growth, and long-term transformation.",
-    highlight: "MODERN TRAINING · REAL RESULTS · LONGEVITY",
+    photo: "founder-flex",
+    en: ["Strength meets resilience", "True fitness is a balance of physical strength, a tough mind and a disciplined life. With modern training methods and personal programs, I help people reshape their bodies and go past their limits. What matters to me is real results that last."],
+    mr: ["ताकद आणि चिकाटी", "खरा फिटनेस म्हणजे शरीराची ताकद, कणखर मन आणि शिस्तबद्ध जीवन यांचा समतोल. आधुनिक ट्रेनिंग पद्धती आणि प्रत्येकासाठी वेगळ्या प्रोग्राममधून मी लोकांना शरीर घडवायला आणि स्वतःच्या मर्यादा ओलांडायला मदत करतो. माझ्यासाठी टिकणारा, खरा रिझल्ट महत्त्वाचा आहे."],
   },
   {
-    num: "03",
-    label: "THE MISSION",
-    title: "Leading by Example",
-    text: "From beginners to advanced athletes, my mission is to create an environment where effort meets purpose. Every transformation story inspires me to push harder, coach better, and lead by example — because fitness is not a destination, it is a way of life.",
-    highlight: "STRENGTH · DISCIPLINE · CONSISTENCY",
+    photo: "founder-focus",
+    en: ["Leading by example", "From beginners to advanced athletes, I want this to be a place where effort has a purpose. Every transformation pushes me to work harder, coach better and lead by example. Fitness is not a destination. It is a way of life."],
+    mr: ["स्वतःच्या उदाहरणातून", "नवीन सुरुवात करणाऱ्यांपासून अनुभवी खेळाडूंपर्यंत, सगळ्यांच्या मेहनतीला दिशा मिळेल अशी ही जागा असावी, हे माझे ध्येय आहे. प्रत्येक बदल मला अधिक मेहनत करायला, अधिक चांगले शिकवायला आणि स्वतः उदाहरण बनायला प्रेरणा देतो. फिटनेस हे शेवटचे ठिकाण नाही. ती जगण्याची पद्धत आहे."],
   },
 ];
 
-export default function Story() {
-  const sectionRef = useRef(null);
-  const bannerImgRef = useRef(null);
-  const videoRef = useRef(null);
-  const chapterRefs = useRef([]);
-  const [activeChapter, setActiveChapter] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-
-  const toggleVideo = () => {
-    const vid = videoRef.current;
-    if (!vid) return;
-    if (vid.paused) {
-      vid.play();
-      setIsPaused(false);
-    } else {
-      vid.pause();
-      setIsPaused(true);
-    }
-  };
+export default function Story({ as = "h2" }) {
+  const { L } = useLang();
+  const [active, setActive] = useState(0);
+  const items = useRef([]);
 
   useEffect(() => {
-    const ctx = gsap.context(() => {
-      // 1. Header & Meta entrance
-      gsap.fromTo(
-        ".story-fade",
-        { y: 40, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.9,
-          stagger: 0.12,
-          ease: "power3.out",
-          scrollTrigger: {
-            trigger: sectionRef.current,
-            start: "top 78%",
-          },
-        }
-      );
-
-      // 2. Scrubbed cinematic parallax on the gym floor banner
-      if (bannerImgRef.current) {
-        gsap.fromTo(
-          bannerImgRef.current,
-          { scale: 1.15, yPercent: -5 },
-          {
-            scale: 1,
-            yPercent: 5,
-            ease: "none",
-            scrollTrigger: {
-              trigger: bannerImgRef.current.parentElement,
-              start: "top bottom",
-              end: "bottom top",
-              scrub: true,
-            },
-          }
-        );
-      }
-
-      // 3. Per-chapter word-by-word illumination + active chapter tracking
-      chapterRefs.current.forEach((el, idx) => {
-        if (!el) return;
-
-        const words = el.querySelectorAll(".story-word");
-        gsap.to(words, {
-          color: "#ffffff",
-          stagger: 0.04,
-          ease: "power2.out",
-          scrollTrigger: {
-            trigger: el,
-            start: "top 80%",
-            end: "bottom 55%",
-            scrub: true,
-          },
-        });
-
-        ScrollTrigger.create({
-          trigger: el,
-          start: "top 55%",
-          end: "bottom 55%",
-          onEnter: () => setActiveChapter(idx),
-          onEnterBack: () => setActiveChapter(idx),
-        });
-      });
-    }, sectionRef);
-
-    return () => ctx.revert();
+    const observer = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.isIntersecting && setActive(Number(e.target.dataset.index))),
+      { rootMargin: "-50% 0px -49% 0px" }
+    );
+    items.current.forEach((el) => el && observer.observe(el));
+    return () => observer.disconnect();
   }, []);
 
   return (
-    <section
-      ref={sectionRef}
-      className="relative w-full bg-black text-white px-6 md:px-12 lg:px-16 py-24 lg:py-32"
-    >
-      {/* BACKGROUND GRADIENT */}
-      <div className="absolute inset-0 bg-gradient-to-br from-red-900/20 via-black to-black pointer-events-none" />
-
-      <div className="relative max-w-[1440px] mx-auto">
-        <p className="story-fade text-[11px] uppercase tracking-[0.28em] text-red-500 font-semibold mb-4">
-          [ 03 ] — THE FOUNDER&apos;S STORY
-        </p>
-
-        {/* HEADER */}
-        <div className="flex justify-between items-start">
-          <h1 className="story-fade text-[15vw] lg:text-[11vw] leading-none font-extrabold tracking-tight text-white/90 font-[t2] origin-left cursor-default">
-            <span className="text-red-600">MY</span>STORY
-          </h1>
-
-          <ArrowDownRight
-            size={68}
-            className="story-fade text-red-600 mt-4 hidden md:block hover:rotate-[-45deg] transition-transform duration-500 cursor-pointer"
-          />
+    <section className="bg-black text-white px-5 sm:px-8 lg:px-12 py-20 md:py-28">
+      <div className="max-w-[1560px] mx-auto">
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+          <Lines as={as} className="display text-[clamp(3.2rem,13vw,13rem)]" lines={[<React.Fragment key="s"><span className="text-red-600">{L("My", "माझी")}</span> {L("story", "गोष्ट")}</React.Fragment>]} />
+          <Reveal className="pb-3">
+            <p className="text-xl font-bold">{L("Ganesh Waske", "गणेश वास्के")}</p>
+            <p className="text-white/70">{L("Founder and head coach", "संस्थापक आणि मुख्य प्रशिक्षक")}</p>
+          </Reveal>
         </div>
 
-        {/* META INFO */}
-        <div className="story-fade mt-8 lg:mt-10 flex flex-wrap justify-between items-center text-[11px] md:text-xs uppercase tracking-[0.22em] text-white/60 border-b border-white/10 pb-5 gap-3">
-          <span className="hover:text-red-500 transition-colors cursor-pointer font-semibold text-white/85">
-            Ganesh Waske
-          </span>
-          <span className="hidden sm:inline">Gym Owner / Personal Trainer</span>
-          <span className="sm:hidden">Gym Owner</span>
-          <span>Kolewadi, India</span>
-        </div>
-
-        {/* SCRUBBED PARALLAX BANNER */}
-        <div className="story-fade mt-10 lg:mt-14 relative w-full h-[220px] sm:h-[300px] lg:h-[360px] rounded-2xl overflow-hidden border border-white/10">
-          <img
-            ref={bannerImgRef}
-            src="/Images/editorial-gym-floor.jpg"
-            alt="ManFlag Fitness Training Floor"
-            loading="lazy"
-            className="w-full h-full object-cover will-change-transform"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
-          <div className="absolute bottom-5 left-6 right-6 flex items-center justify-between text-[11px] tracking-[0.25em] uppercase text-white/85">
-            <span>TRAINING FLOOR &amp; IRON</span>
-            <span className="text-red-500 font-semibold">BUILT FOR RESULTS</span>
-          </div>
-        </div>
-
-        {/* INTERACTIVE VIDEO + CHAPTER STORYTELLING GRID */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 mt-14 lg:mt-20 items-start">
-          {/* LEFT: STICKY FRAMED VIDEO REEL + CHAPTER TRACKER */}
-          <div className="lg:col-span-5 lg:sticky lg:top-28 space-y-5">
-            <div className="relative w-full h-[420px] sm:h-[480px] lg:h-[540px] rounded-2xl overflow-hidden border border-white/15 bg-[#0a0a0a] shadow-[0_30px_90px_rgba(193,18,31,0.22)] group">
-              <video
-                ref={videoRef}
-                src="/Images/9-16.mp4"
-                autoPlay
-                loop
-                muted
-                playsInline
-                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-black/30 pointer-events-none" />
-
-              {/* TOP BAR INSIDE VIDEO FRAME */}
-              <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
-                <span className="text-[10px] font-mono tracking-[0.24em] uppercase bg-black/65 backdrop-blur-md border border-white/15 text-white/85 px-3 py-1.5 rounded-full">
-                  [ {chapters[activeChapter].num} / 03 ] · {chapters[activeChapter].label}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={toggleVideo}
-                  aria-label={isPaused ? "Play video" : "Pause video"}
-                  className="w-9 h-9 rounded-full bg-black/65 hover:bg-red-600 backdrop-blur-md border border-white/15 flex items-center justify-center text-white transition-colors cursor-pointer"
-                >
-                  {isPaused ? <Play size={14} fill="currentColor" /> : <Pause size={14} />}
-                </button>
-              </div>
-
-              {/* BOTTOM CHAPTER CAPTION INSIDE VIDEO FRAME */}
-              <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
-                <div>
-                  <p className="text-[10px] tracking-[0.25em] uppercase text-red-500 font-semibold">
-                    MANFLAG FILM
-                  </p>
-                  <h3 className="text-xl lg:text-2xl font-bold text-white mt-0.5">
-                    {chapters[activeChapter].title}
-                  </h3>
+        <div className="mt-10 lg:mt-16 grid lg:grid-cols-12 gap-10 lg:gap-16">
+          <div className="hidden lg:block lg:col-span-5">
+            <div className="sticky top-24 h-[calc(100vh-9rem)] min-h-[480px] overflow-hidden bg-[#0a0a0a]">
+              {chapters.map((c, i) => (
+                <div key={c.photo} className={`absolute inset-0 transition-[clip-path] duration-1000 ease-lift ${i <= active ? "[clip-path:inset(0)]" : "[clip-path:inset(0_0_100%_0)]"}`}>
+                  <Photo name={c.photo} sizes="40vw" alt={i === 0 ? L("Ganesh Waske in the gym", "जिममध्ये गणेश वास्के") : ""} className={`object-top transition-[scale] duration-[1.4s] ease-lift ${i === active ? "scale-100" : "scale-110"}`} />
                 </div>
-                <Dumbbell size={22} className="text-red-500/80 shrink-0 mb-1" />
-              </div>
-            </div>
-
-            {/* CHAPTER SELECTOR PILLS BELOW VIDEO */}
-            <div className="grid grid-cols-3 gap-2.5">
-              {chapters.map((ch, idx) => {
-                const isActive = idx === activeChapter;
-                return (
-                  <button
-                    key={ch.num}
-                    type="button"
-                    onClick={() => {
-                      setActiveChapter(idx);
-                      chapterRefs.current[idx]?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center",
-                      });
-                    }}
-                    className={`px-3 py-2.5 rounded-xl border text-left transition-all duration-300 cursor-pointer ${
-                      isActive
-                        ? "border-red-600 bg-red-600/15 text-white"
-                        : "border-white/10 bg-[#080808] text-white/50 hover:border-white/25 hover:text-white"
-                    }`}
-                  >
-                    <span className="block text-[10px] font-mono text-red-500">
-                      [{ch.num}]
-                    </span>
-                    <span className="block text-[10px] tracking-[0.16em] uppercase font-semibold mt-0.5 truncate">
-                      {ch.label}
-                    </span>
-                  </button>
-                );
-              })}
+              ))}
             </div>
           </div>
 
-          {/* RIGHT: FRAMED SCROLL-ILLUMINATED CHAPTER CARDS */}
-          <div className="lg:col-span-7 flex flex-col gap-6">
-            {chapters.map((ch, idx) => {
-              const isActive = idx === activeChapter;
+          <div className="lg:col-span-7">
+            {chapters.map((c, i) => {
+              const [title, text] = L(c.en, c.mr);
               return (
-                <article
-                  key={ch.num}
-                  ref={(el) => (chapterRefs.current[idx] = el)}
-                  className={`p-7 sm:p-9 lg:p-10 rounded-2xl border transition-colors duration-500 ${
-                    isActive
-                      ? "border-red-600/45 bg-[#0b0b0b]"
-                      : "border-white/10 bg-[#060606]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-5 pb-4 border-b border-white/10">
-                    <span className="text-[11px] font-mono tracking-[0.25em] uppercase text-red-500 font-semibold">
-                      [{ch.num}] — {ch.label}
-                    </span>
-                    <span className="text-[10px] tracking-[0.22em] uppercase text-white/40">
-                      {ch.title}
-                    </span>
+                <article key={c.photo} data-index={i} ref={(el) => { items.current[i] = el; }} className="lg:min-h-[78vh] flex flex-col justify-center pb-16 last:pb-0 lg:pb-0">
+                  <div className="lg:hidden aspect-[4/5] overflow-hidden mb-6 bg-[#0a0a0a]">
+                    <Photo name={c.photo} sizes="100vw" alt="" className="object-top" />
                   </div>
-
-                  <p className="text-lg sm:text-xl lg:text-[23px] leading-[1.5] font-medium tracking-tight">
-                    {ch.text.split(" ").map((word, wIdx) => (
-                      <span
-                        key={wIdx}
-                        className="story-word text-[#555555] mr-2 inline-block"
-                      >
-                        {word}
-                      </span>
-                    ))}
-                  </p>
-
-                  <p className="mt-6 pt-4 border-t border-white/10 text-[10px] tracking-[0.26em] uppercase text-white/50 font-mono">
-                    {ch.highlight}
-                  </p>
+                  <Lines as="h3" className="display text-[clamp(2rem,5vw,4.6rem)]" lines={[title]} />
+                  <Reveal as="p" className="mt-6 max-w-2xl text-lg lg:text-[1.35rem] text-white/80 leading-relaxed">{text}</Reveal>
                 </article>
               );
             })}

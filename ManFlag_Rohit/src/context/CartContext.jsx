@@ -1,7 +1,19 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 const CART_KEY = "manflag_cart_v1";
 const CartContext = createContext(null);
+
+const MAX_PER_ITEM = 50; // same limit as the server
+
+/** A damaged or older saved cart must never stop the website from opening. */
+const readCart = (raw) => {
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((it) => it?.key && it.product_id && Number(it.quantity) > 0 && Number.isFinite(Number(it.unit_price))) : [];
+  } catch {
+    return [];
+  }
+};
 
 const makeKey = (productId, variantId) =>
   `${productId}::${variantId ?? "base"}`;
@@ -9,8 +21,7 @@ const makeKey = (productId, variantId) =>
 export const CartProvider = ({ children }) => {
   const [items, setItems] = useState(() => {
     try {
-      const raw = localStorage.getItem(CART_KEY);
-      return raw ? JSON.parse(raw) : [];
+      return readCart(localStorage.getItem(CART_KEY));
     } catch {
       return [];
     }
@@ -24,10 +35,21 @@ export const CartProvider = ({ children }) => {
     }
   }, [items]);
 
+  // Two open tabs share one cart, so the older tab never brings back what was removed or ordered
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key !== CART_KEY) return;
+      setItems((prev) => (JSON.stringify(prev) === e.newValue ? prev : readCart(e.newValue)));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   const addItem = (product, variant = null, quantity = 1) => {
     const qty = Math.max(1, Number(quantity) || 1);
-    const maxStock = Number(
-      variant ? variant.available_stock : product.available_stock
+    const maxStock = Math.min(
+      MAX_PER_ITEM,
+      Number(variant ? variant.available_stock : product.available_stock)
     );
     if (maxStock <= 0) return false;
 
@@ -42,7 +64,14 @@ export const CartProvider = ({ children }) => {
       if (existing) {
         const nextQty = Math.min(maxStock, existing.quantity + qty);
         return prev.map((it) =>
-          it.key === key ? { ...it, quantity: nextQty, max_stock: maxStock } : it
+          it.key === key
+            ? {
+                ...it,
+                quantity: nextQty,
+                max_stock: maxStock,
+                unit_price: Number(variant ? variant.selling_price : product.selling_price),
+              }
+            : it
         );
       }
       return [
@@ -83,6 +112,22 @@ export const CartProvider = ({ children }) => {
 
   const clearCart = () => setItems([]);
 
+  /** Bring saved prices and stock limits up to date with the server's answer. */
+  const applyServerCheck = useCallback((rows) => {
+    const byKey = new Map(rows.map((r) => [makeKey(r.product_id, r.product_variant_id), r]));
+    setItems((prev) =>
+      prev.map((it) => {
+        const row = byKey.get(it.key);
+        if (!row) return it;
+        return {
+          ...it,
+          unit_price: row.unit_price ?? it.unit_price,
+          max_stock: Math.min(MAX_PER_ITEM, row.available_stock),
+        };
+      })
+    );
+  }, []);
+
   const subtotal = useMemo(
     () => items.reduce((sum, it) => sum + Number(it.unit_price) * Number(it.quantity), 0),
     [items]
@@ -99,6 +144,7 @@ export const CartProvider = ({ children }) => {
     updateQuantity,
     removeItem,
     clearCart,
+    applyServerCheck,
     subtotal,
     totalCount,
   };

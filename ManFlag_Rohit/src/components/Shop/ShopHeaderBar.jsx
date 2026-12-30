@@ -1,9 +1,11 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { ShoppingBag, ArrowLeft } from "lucide-react";
+import { ShoppingBag, ArrowLeft, PackageSearch } from "lucide-react";
 import { useCart } from "../../context/CartContext";
+import { useLang } from "../../i18n/LanguageContext";
 
-export default function ShopHeaderBar({ backTo = "/", backLabel = "Back to Home" }) {
+export default function ShopHeaderBar({ backTo = "/", backLabel }) {
+  const { t } = useLang();
   const { totalCount } = useCart();
 
   return (
@@ -11,25 +13,33 @@ export default function ShopHeaderBar({ backTo = "/", backLabel = "Back to Home"
       <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-4">
         <Link
           to={backTo}
-          className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-white/65 hover:text-white transition-colors"
+          className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-white/65 hover:text-white transition-colors"
         >
           <ArrowLeft size={14} />
-          <span>{backLabel}</span>
+          <span>{t(backLabel || "Back to Home")}</span>
         </Link>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-5">
           <Link
             to="/shop"
-            className="text-xs font-mono uppercase tracking-[0.2em] text-white/70 hover:text-red-500 transition-colors hidden sm:inline"
+            className="text-sm font-semibold text-white/70 hover:text-red-500 transition-colors hidden sm:inline"
           >
-            Shop
+            {t("Shop")}
+          </Link>
+          <Link
+            to="/track-order"
+            aria-label={t("Track my order")}
+            className="inline-flex items-center justify-center gap-2 min-w-11 min-h-11 text-sm font-semibold text-white/70 hover:text-red-500 transition-colors"
+          >
+            <PackageSearch size={18} className="sm:hidden" />
+            <span className="hidden sm:inline">{t("Track order")}</span>
           </Link>
           <Link
             to="/cart"
-            className="inline-flex items-center gap-2 bg-white/10 hover:bg-red-600 border border-white/15 rounded-full px-4 py-2 text-xs font-bold uppercase tracking-[0.16em] text-white transition-colors"
+            className="inline-flex items-center gap-2 min-h-11 bg-white/10 hover:bg-red-600 border border-white/15 rounded-full px-4 text-sm font-bold text-white transition-colors"
           >
             <ShoppingBag size={14} />
-            <span>Cart ({totalCount})</span>
+            <span className="whitespace-nowrap">{t("Cart")} ({totalCount})</span>
           </Link>
         </div>
       </div>

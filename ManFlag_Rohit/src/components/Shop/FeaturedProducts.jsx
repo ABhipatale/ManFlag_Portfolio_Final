@@ -1,64 +1,62 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight } from "lucide-react";
-import { fetchFeaturedProducts } from "../../api/shopApi";
+import { ArrowUpRight, MessageCircle } from "lucide-react";
+import { fetchFeaturedProducts, fetchProducts } from "../../api/shopApi";
 import ProductCard from "./ProductCard";
+import { useLang } from "../../i18n/LanguageContext";
+import { gymWhatsapp } from "../../lib/site";
+import { btnLine, btnRed } from "../Site/buttons";
+
+const SHOWN = 4;
+
+/** The products marked as featured. When none are marked, the newest ones. */
+const loadProducts = async () => {
+  const featured = await fetchFeaturedProducts(SHOWN);
+  if (featured?.data?.length) return featured.data;
+  const newest = await fetchProducts({ per_page: SHOWN });
+  const list = newest?.data?.data ?? newest?.data;
+  return Array.isArray(list) ? list.slice(0, SHOWN) : [];
+};
 
 export default function FeaturedProducts() {
+  const { t } = useLang();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetchFeaturedProducts(6)
-      .then((res) => {
-        if (!active) return;
-        setProducts(Array.isArray(res?.data) ? res.data : []);
-      })
-      .catch(() => {
-        if (!active) return;
-        setFailed(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    loadProducts()
+      .then((list) => active && setProducts(list))
+      .catch(() => active && setFailed(true))
+      .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
   }, []);
 
-  // Hide gracefully if API fails or no featured products exist (never show dummy data)
-  if (!loading && (failed || products.length === 0)) {
-    return null;
-  }
-
   return (
     <section
       id="featured-products"
-      className="w-full bg-black text-white px-6 md:px-12 lg:px-16 py-24 lg:py-28 border-t border-white/10"
+      className="w-full bg-black text-white px-5 sm:px-8 lg:px-12 py-24 lg:py-28 border-t border-white/10"
     >
-      <div className="max-w-[1440px] mx-auto">
+      <div className="max-w-[1560px] mx-auto">
         {/* SECTION HEADER */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-10 mb-10 border-b border-white/10">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.28em] text-red-500 font-semibold mb-3">
-              • MANFLAG STORE
-            </p>
-            <h2 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold uppercase font-[t2] leading-[0.95] tracking-tight">
-              FUEL YOUR <span className="text-red-600">PERFORMANCE</span>
+            <h2 className="display text-[clamp(2.6rem,6.6vw,6.5rem)]">
+              {t("Fuel your")} <span className="text-red-600">{t("performance")}</span>
             </h2>
           </div>
 
           <p className="text-sm md:text-base text-white/60 max-w-sm md:text-right leading-relaxed">
-            Explore our collection of fitness supplements, performance nutrition
-            and gym essentials.
+            {t("Explore our collection of fitness supplements, performance nutrition and gym essentials.")}
           </p>
         </div>
 
         {/* PRODUCTS GRID */}
         {loading ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             {[...Array(4)].map((_, i) => (
               <div
                 key={i}
@@ -73,8 +71,12 @@ export default function FeaturedProducts() {
               </div>
             ))}
           </div>
+        ) : products.length === 0 ? (
+          <p role="status" className="title text-xl md:text-2xl text-white/80">
+            {t(failed ? "Products could not be loaded" : "New products are coming soon")}
+          </p>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             {products.map((product) => (
               <ProductCard
                 key={product.id}
@@ -85,18 +87,13 @@ export default function FeaturedProducts() {
           </div>
         )}
 
-        {/* VIEW ALL CTA */}
-        <div className="mt-12 flex justify-center">
-          <Link
-            to="/shop"
-            className="inline-flex items-center gap-3 bg-white text-black hover:bg-red-600 hover:text-white rounded-full px-8 py-4 text-xs font-bold uppercase tracking-[0.22em] transition-colors duration-300 group"
-          >
-            <span>EXPLORE ALL PRODUCTS</span>
-            <ArrowUpRight
-              size={16}
-              className="group-hover:rotate-45 transition-transform duration-300"
-            />
+        <div className="mt-12 flex flex-wrap gap-3">
+          <Link to="/shop" className={btnRed}>
+            {t("See all products")} <ArrowUpRight size={18} className="transition-transform duration-300 group-hover:rotate-45" />
           </Link>
+          <a href={gymWhatsapp(t("Hi ManFlag Fitness, I want to ask about a product."))} target="_blank" rel="noreferrer" className={btnLine}>
+            <MessageCircle size={18} /> {t("Ask on WhatsApp")}
+          </a>
         </div>
       </div>
     </section>

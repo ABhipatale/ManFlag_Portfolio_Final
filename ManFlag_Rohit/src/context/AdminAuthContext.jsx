@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   adminLogin,
   adminLogout,
@@ -11,22 +11,33 @@ const AdminAuthContext = createContext(null);
 
 export const AdminAuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(getAdminToken()));
+  const [offline, setOffline] = useState(false);
 
-  useEffect(() => {
-    const token = getAdminToken();
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+  const loadUser = useCallback(() => {
+    if (!getAdminToken()) return setLoading(false);
     fetchAdminMe()
-      .then((res) => setUser(res.user))
-      .catch(() => {
-        setAdminToken(null);
-        setUser(null);
+      .then((res) => {
+        setUser(res.user);
+        setOffline(false);
+      })
+      .catch((err) => {
+        // Log out only when the server refuses the login. A lost connection must not sign the owner out.
+        const refused = err?.status === 401 || err?.status === 403;
+        if (refused) setAdminToken(null);
+        setOffline(!refused);
       })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    loadUser();
+  }, [loadUser]);
+
+  const retry = () => {
+    setLoading(true);
+    loadUser();
+  };
 
   useEffect(() => {
     const handleUnauthorized = () => setUser(null);
@@ -38,6 +49,7 @@ export const AdminAuthProvider = ({ children }) => {
   const login = async (email, password) => {
     const res = await adminLogin({ email, password });
     setAdminToken(res.token);
+    setOffline(false);
     setUser(res.user);
     return res;
   };
@@ -54,7 +66,7 @@ export const AdminAuthProvider = ({ children }) => {
   };
 
   return (
-    <AdminAuthContext.Provider value={{ user, loading, login, logout, setUser }}>
+    <AdminAuthContext.Provider value={{ user, loading, offline, retry, login, logout, setUser }}>
       {children}
     </AdminAuthContext.Provider>
   );

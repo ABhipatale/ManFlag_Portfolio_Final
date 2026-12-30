@@ -4,25 +4,24 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class AdminUserSeeder extends Seeder
 {
+    /** Creates the first owner account. An existing account is never changed, so seeding again is safe. */
     public function run(): void
     {
-        $email = env('ADMIN_EMAIL');
-        $password = env('ADMIN_PASSWORD');
+        $admin = config('shop.admin');
 
-        if (!$email || !$password) {
-            $this->command?->warn('Skipping AdminUserSeeder: set ADMIN_EMAIL and ADMIN_PASSWORD in .env to create an admin account.');
+        if (!$admin['email'] || !$admin['password']) {
+            $this->command?->warn('No admin created: run "php artisan shop:admin", or set ADMIN_EMAIL and ADMIN_PASSWORD in .env.');
             return;
         }
 
-        User::updateOrCreate(
-            ['email' => $email],
+        User::firstOrCreate(
+            ['email' => $admin['email']],
             [
-                'name' => env('ADMIN_NAME', 'ManFlag Admin'),
-                'password' => Hash::make($password),
+                'name' => $admin['name'],
+                'password' => $admin['password'],
                 'role' => 'admin',
                 'is_active' => true,
             ]

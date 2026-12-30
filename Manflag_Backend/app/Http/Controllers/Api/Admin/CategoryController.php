@@ -7,7 +7,8 @@ use App\Models\Category;
 use App\Services\ImageUploadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
+use App\Support\Limits;
+use App\Support\UniqueSlug;
 
 class CategoryController extends Controller
 {
@@ -34,18 +35,12 @@ class CategoryController extends Controller
             'name' => 'required|string|max:255',
             'slug' => 'nullable|string|max:255|unique:categories,slug',
             'description' => 'nullable|string|max:1000',
-            'display_order' => 'nullable|integer|min:0',
+            'display_order' => 'nullable|integer|min:0|max:' . Limits::POSITION,
             'is_active' => 'nullable|boolean',
             'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:4096',
         ]);
 
-        $slug = $validated['slug'] ?? Str::slug($validated['name']);
-        $base = $slug;
-        $counter = 1;
-        while (Category::withTrashed()->where('slug', $slug)->exists()) {
-            $slug = "{$base}-{$counter}";
-            $counter++;
-        }
+        $slug = UniqueSlug::for(Category::class, $validated['slug'] ?? $validated['name'], 'category');
 
         $imagePath = $request->hasFile('image')
             ? $this->imageUploadService->upload($request->file('image'), 'categories')
@@ -73,7 +68,7 @@ class CategoryController extends Controller
             'name' => 'sometimes|required|string|max:255',
             'slug' => "sometimes|nullable|string|max:255|unique:categories,slug,{$category->id}",
             'description' => 'nullable|string|max:1000',
-            'display_order' => 'nullable|integer|min:0',
+            'display_order' => 'nullable|integer|min:0|max:' . Limits::POSITION,
             'is_active' => 'nullable|boolean',
             'remove_image' => 'nullable|boolean',
             'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:4096',
@@ -95,7 +90,7 @@ class CategoryController extends Controller
             $category->name = $validated['name'];
         }
         if (array_key_exists('slug', $validated) && $validated['slug']) {
-            $category->slug = Str::slug($validated['slug']);
+            $category->slug = UniqueSlug::for(Category::class, $validated['slug'], 'category', $category->id);
         }
         if (array_key_exists('description', $validated)) {
             $category->description = $validated['description'];
@@ -118,11 +113,11 @@ class CategoryController extends Controller
 
     public function destroy(Category $category): JsonResponse
     {
-        $activeCount = $category->products()->where('is_active', true)->count();
-        if ($activeCount > 0) {
+        $productCount = $category->products()->count();
+        if ($productCount > 0) {
             return response()->json([
                 'success' => false,
-                'message' => "Cannot delete category with {$activeCount} active product(s). Reassign or archive them first.",
+                'message' => "This category still has {$productCount} product(s). Move or archive them first.",
             ], 422);
         }
 

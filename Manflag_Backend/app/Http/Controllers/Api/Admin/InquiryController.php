@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Inquiry;
+use App\Models\Order;
 use App\Services\OrderService;
+use App\Support\Limits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -16,7 +18,7 @@ class InquiryController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = Inquiry::with(['product:id,name,slug', 'variant:id,label'])->latest();
+        $query = Inquiry::with(['product:id,name,slug', 'variant:id,label', 'convertedOrder:id,order_number', 'customer:id,email'])->latest()->latest('id');
 
         if ($status = $request->query('status')) {
             $query->where('status', $status);
@@ -34,6 +36,7 @@ class InquiryController extends Controller
         return response()->json([
             'success' => true,
             'data' => $query->paginate(20),
+            'counts' => (object) Inquiry::selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status')->all(),
         ]);
     }
 
@@ -73,7 +76,7 @@ class InquiryController extends Controller
         }
 
         $validated = $request->validate([
-            'items' => 'required|array|min:1',
+            'items' => 'required|array|min:1|max:' . Limits::ORDER_LINES,
             'items.*.product_id' => 'required|integer|exists:products,id',
             'items.*.product_variant_id' => 'nullable|integer|exists:product_variants,id',
             'items.*.quantity' => 'required|integer|min:1|max:50',
@@ -89,7 +92,8 @@ class InquiryController extends Controller
                 'items' => $validated['items'],
             ],
             $inquiry->id,
-            $request->user()->id
+            $request->user()->id,
+            Order::SOURCE_STAFF
         );
 
         return response()->json([

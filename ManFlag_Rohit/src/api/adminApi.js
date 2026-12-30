@@ -34,7 +34,7 @@ adminClient.interceptors.response.use(
       setAdminToken(null);
       window.dispatchEvent(new Event("manflag-admin-unauthorized"));
     }
-    if (err.response?.data) return Promise.reject(err.response.data);
+    if (err.response?.data) return Promise.reject({ ...err.response.data, status: err.response.status });
     return Promise.reject({
       success: false,
       message: "Unable to connect to the server.",
@@ -53,6 +53,7 @@ export const updateAdminPassword = (payload) =>
 
 // Dashboard
 export const fetchDashboard = () => adminClient.get("/dashboard");
+export const fetchBadges = () => adminClient.get("/badges");
 
 // Categories
 export const fetchAdminCategories = () => adminClient.get("/categories");
@@ -73,6 +74,7 @@ export const updateProduct = (id, payload) =>
     ? adminClient.post(`/products/${id}`, payload)
     : adminClient.put(`/products/${id}`, payload);
 export const deleteProduct = (id) => adminClient.delete(`/products/${id}`);
+export const restoreProduct = (id) => adminClient.post(`/products/${id}/restore`);
 export const deleteProductImage = (productId, imageId) =>
   adminClient.delete(`/products/${productId}/images/${imageId}`);
 export const setPrimaryProductImage = (productId, imageId) =>
@@ -97,9 +99,19 @@ export const updateOrderStatus = (id, payload) =>
 export const recordOrderPayment = (id, payload) =>
   adminClient.put(`/orders/${id}/payment`, payload);
 
+/** Counter sale: order, payment and stock in one request. */
+export const createCounterSale = (payload) => adminClient.post("/sales", payload);
+/** Takes any payment due and completes the order. */
+export const handOverOrder = (id, payload) =>
+  adminClient.put(`/orders/${id}/hand-over`, payload);
+
 // Customers
 export const fetchAdminCustomers = (params = {}) =>
   adminClient.get("/customers", { params });
+export const lookupCustomer = (phone) =>
+  adminClient.get("/customers/lookup", { params: { phone } });
+export const updateAdminCustomer = (id, payload) =>
+  adminClient.put(`/customers/${id}`, payload);
 export const fetchAdminCustomer = (id) => adminClient.get(`/customers/${id}`);
 
 // Inquiries
@@ -114,17 +126,16 @@ export const convertInquiryToOrder = (id, payload) =>
 export const fetchAdminReports = (params = {}) =>
   adminClient.get("/reports", { params });
 
-export const downloadReportCsv = async (type) => {
-  const token = getAdminToken();
-  const res = await fetch(`${API_BASE_URL}/admin/reports/export/${type}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+export const downloadReportCsv = async (type, params = {}) => {
+  const query = new URLSearchParams(params).toString();
+  const res = await fetch(`${API_BASE_URL}/admin/reports/export/${type}?${query}`, {
+    headers: { Accept: "application/json", Authorization: `Bearer ${getAdminToken()}` },
   });
-  if (!res.ok) throw new Error("Export failed");
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
+  if (!res.ok) throw new Error("The file could not be downloaded.");
+  const url = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");
   a.href = url;
-  a.download = `manflag-${type}.csv`;
+  a.download = `manflag-${type}-${params.range || "all"}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();

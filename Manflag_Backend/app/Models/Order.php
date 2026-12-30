@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -24,8 +25,23 @@ class Order extends Model
     public const STOCK_DEDUCTED = 'deducted';
     public const STOCK_RELEASED = 'released';
 
+    public const SOURCE_ONLINE = 'online';
+    public const SOURCE_COUNTER = 'counter';
+    public const SOURCE_STAFF = 'staff';
+
+    /** Which status an order may move to. Completed can step back once, to undo a wrong tap. */
+    public const TRANSITIONS = [
+        self::STATUS_PENDING => [self::STATUS_CONFIRMED, self::STATUS_READY, self::STATUS_COMPLETED, self::STATUS_CANCELLED],
+        self::STATUS_CONFIRMED => [self::STATUS_READY, self::STATUS_COMPLETED, self::STATUS_CANCELLED],
+        self::STATUS_READY => [self::STATUS_CONFIRMED, self::STATUS_COMPLETED, self::STATUS_CANCELLED],
+        self::STATUS_COMPLETED => [self::STATUS_READY, self::STATUS_CANCELLED],
+        self::STATUS_CANCELLED => [],
+    ];
+
     protected $fillable = [
         'order_number',
+        'source',
+        'client_ref',
         'customer_id',
         'customer_name',
         'customer_phone',
@@ -59,6 +75,21 @@ class Order extends Model
         'cancelled_at' => 'datetime',
     ];
 
+    protected $hidden = ['client_ref'];
+
+    /** Orders with money still to collect. */
+    public function scopeWithDue(Builder $query): Builder
+    {
+        return $query->where('order_status', '!=', self::STATUS_CANCELLED)
+            ->whereIn('payment_status', [self::PAYMENT_UNPAID, self::PAYMENT_PARTIAL])
+            ->whereColumn('paid_amount', '<', 'total_amount');
+    }
+
+    public function dueAmount(): float
+    {
+        return max(0, round((float) $this->total_amount - (float) $this->paid_amount, 2));
+    }
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
@@ -71,7 +102,7 @@ class Order extends Model
 
     public function statusHistory(): HasMany
     {
-        return $this->hasMany(OrderStatusHistory::class)->latest();
+        return $this->hasMany(OrderStatusHistory::class)->latest()->latest('id');
     }
 
     public function payments(): HasMany

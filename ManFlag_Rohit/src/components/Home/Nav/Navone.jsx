@@ -1,204 +1,106 @@
 import React, { useEffect, useRef, useState } from "react";
-import gsap from "gsap";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowUpRight, X } from "lucide-react";
-
-const menuItems = [
-  { num: "01", name: "HOME", path: "/" },
-  { num: "02", name: "ABOUT", path: "/about" },
-  { num: "03", name: "WORKS", path: "/works" },
-  { num: "04", name: "GALLERY", path: "/Gallery" },
-  { num: "05", name: "CONTACT", path: "/contact" },
-];
+import { useLang } from "../../../i18n/LanguageContext";
+import { holdScroll, scrollToElement } from "../../../lib/scroll";
+import { menuItems } from "../../../lib/menu";
+import LanguageToggle from "../../Site/LanguageToggle";
 
 const Navone = () => {
-  const location = useLocation();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { L } = useLang();
+  const [open, setOpen] = useState(false);
+  const [away, setAway] = useState(false);
+  const menuRef = useRef(null);
+  const toggleRef = useRef(null);
 
-  const navRef = useRef(null);
-  const btnRef = useRef(null);
-  const mobileMenuRef = useRef(null);
-  const mobileLinksRef = useRef([]);
-
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-
+  // The bar steps aside while reading down and comes back on the first scroll up
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 36);
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 6) return;
+      setAway(y > last && y > 240);
+      last = y;
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   useEffect(() => {
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        navRef.current,
-        { y: -40, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.9, ease: "expo.out", delay: 0.15 }
-      );
-    }, navRef);
-    return () => ctx.revert();
-  }, []);
+    if (!open) return;
+    holdScroll(true);
+    const toggle = toggleRef.current;
+    menuRef.current.querySelector("a").focus({ preventScroll: true });
+    const onKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Tab") return;
+      const stops = [toggle, ...menuRef.current.querySelectorAll("a, button")];
+      const edge = e.shiftKey ? stops[0] : stops.at(-1);
+      if (document.activeElement !== edge) return;
+      e.preventDefault();
+      (e.shiftKey ? stops.at(-1) : stops[0]).focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      holdScroll(false);
+      document.removeEventListener("keydown", onKey);
+      toggle?.focus({ preventScroll: true });
+    };
+  }, [open]);
 
-  const toggleMobileMenu = () => {
-    const next = !mobileOpen;
-    setMobileOpen(next);
-
-    if (next) {
-      gsap.to(mobileMenuRef.current, {
-        yPercent: 100,
-        duration: 0.75,
-        ease: "power4.inOut",
-      });
-      gsap.fromTo(
-        mobileLinksRef.current,
-        { y: 60, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.7,
-          stagger: 0.08,
-          ease: "power4.out",
-          delay: 0.3,
-        }
-      );
-    } else {
-      gsap.to(mobileMenuRef.current, {
-        yPercent: 0,
-        duration: 0.7,
-        ease: "power4.inOut",
-      });
-    }
+  const bookCall = () => {
+    setOpen(false);
+    const form = document.getElementById("book-call");
+    // Wait for the menu to give the scroll back
+    if (form) setTimeout(() => scrollToElement(form), 60);
+    else navigate("/BookCall");
   };
 
-  const handleMagneticMove = (e) => {
-    const btn = btnRef.current;
-    if (!btn) return;
-    const rect = btn.getBoundingClientRect();
-    const x = e.clientX - rect.left - rect.width / 2;
-    const y = e.clientY - rect.top - rect.height / 2;
-    gsap.to(btn, { x: x * 0.22, y: y * 0.22, duration: 0.35, ease: "power3.out" });
-  };
-
-  const handleMagneticLeave = () => {
-    gsap.to(btnRef.current, { x: 0, y: 0, duration: 0.45, ease: "elastic.out(1, 0.5)" });
-  };
-
-  const scrollToBookCall = () => {
-    const section = document.getElementById("book-call");
-    if (section) {
-      section.scrollIntoView({ behavior: "smooth" });
-    } else {
-      navigate("/BookCall");
-    }
-  };
+  const isActive = (path) => pathname.toLowerCase() === path.toLowerCase();
 
   return (
     <>
-      <header
-        ref={navRef}
-        className={`fixed top-0 left-0 w-full z-40 transition-all duration-500 ${
-          scrolled
-            ? "py-3 md:py-4 px-4 sm:px-8 md:px-12 lg:px-16"
-            : "py-4 md:py-6 px-4 sm:px-8 md:px-12 lg:px-16"
-        }`}
-      >
-        <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-4">
-          {/* LEFT: BRAND + LIVE STATUS */}
-          <Link
-            to="/"
-            className="flex items-center gap-3 bg-[#0a0a0a]/80 backdrop-blur-xl border border-white/12 rounded-full pl-2 pr-4 py-1.5 hover:border-white/25 transition-colors cursor-pointer"
-          >
-            <div className="w-8 h-8 rounded-full overflow-hidden border border-red-600/80 shrink-0 bg-black">
-              <img
-                src="/Images/GYM2.png"
-                alt="ManFlag Logo"
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs sm:text-sm font-extrabold tracking-[0.22em] text-white font-sans">
-                <span className="text-red-600">MAN</span>FLAG
-              </span>
-              <span className="hidden xl:inline-flex items-center gap-1.5 text-[9px] tracking-[0.2em] uppercase text-white/50 border-l border-white/15 pl-2.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                EST. 2018
-              </span>
-            </div>
+      <header className={`fixed top-0 inset-x-0 z-[60] px-4 sm:px-8 lg:px-12 pt-3 md:pt-5 transition-transform duration-500 ease-lift ${away && !open ? "-translate-y-full" : ""}`}>
+        <div className="max-w-[1560px] mx-auto flex items-center justify-between gap-3">
+          <Link to="/" onClick={() => setOpen(false)} aria-label="ManFlag Fitness" className="flex items-center gap-2.5 h-12 bg-[#0a0a0a] border border-white/15 rounded-full pl-1 pr-1 min-[400px]:pr-4 text-white">
+            <img src="/media/logo.webp" alt="" width="40" height="40" className="w-10 h-10 rounded-full object-cover" />
+            <span className="display latin text-[0.95rem] hidden min-[400px]:inline"><span className="text-red-600">Man</span>Flag</span>
           </Link>
 
-          {/* CENTER: AWWWARDS FLOATING PILL NAVIGATION */}
-          <nav
-            aria-label="Primary Navigation"
-            className="hidden md:flex items-center gap-1 bg-[#0a0a0a]/85 backdrop-blur-2xl border border-white/12 rounded-full p-1.5 shadow-[0_12px_40px_rgba(0,0,0,0.55)]"
-          >
-            {menuItems.map((item) => {
-              const isActive =
-                location.pathname.toLowerCase() === item.path.toLowerCase();
-
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`group relative px-4 lg:px-5 py-2 rounded-full text-[11px] tracking-[0.18em] font-medium transition-all duration-300 flex items-center gap-2 ${
-                    isActive
-                      ? "bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.45)]"
-                      : "text-white/70 hover:text-white hover:bg-white/[0.06]"
-                  }`}
-                >
-                  <span
-                    className={`text-[9px] font-mono transition-colors ${
-                      isActive ? "text-white/85" : "text-red-500/75 group-hover:text-red-500"
-                    }`}
-                  >
-                    {item.num}
-                  </span>
-
-                  {/* DUAL-LAYER KINETIC TEXT ROLL */}
-                  <span className="relative overflow-hidden h-[15px] leading-[15px] inline-block">
-                    <span className="block transition-transform duration-300 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:-translate-y-full">
-                      {item.name}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="block transition-transform duration-300 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:-translate-y-full"
-                    >
-                      {item.name}
-                    </span>
-                  </span>
-                </Link>
-              );
-            })}
+          <nav aria-label={L("Main menu", "मुख्य मेनू")} className="hidden lg:flex items-center gap-1 h-12 bg-[#0a0a0a] border border-white/15 rounded-full p-1">
+            {menuItems.map((item) => (
+              <Link
+                key={item.path}
+                to={item.path}
+                aria-current={isActive(item.path) ? "page" : undefined}
+                className={`h-full px-5 rounded-full text-sm font-semibold inline-flex items-center transition-colors duration-300 ${isActive(item.path) ? "bg-red-600 text-white" : "text-white/75 hover:text-white hover:bg-white/10"}`}
+              >
+                {L(item.en, item.mr)}
+              </Link>
+            ))}
           </nav>
 
-          {/* RIGHT: MAGNETIC CTA */}
-          <div className="flex items-center gap-3">
-            <button
-              ref={btnRef}
-              onMouseMove={handleMagneticMove}
-              onMouseLeave={handleMagneticLeave}
-              onClick={scrollToBookCall}
-              className="hidden md:flex items-center gap-3 bg-white text-black hover:bg-red-600 hover:text-white rounded-full pl-5 pr-2 py-1.5 text-[11px] font-bold tracking-[0.18em] uppercase transition-colors duration-300 shadow-[0_8px_30px_rgba(0,0,0,0.4)] group cursor-pointer"
-            >
-              <span>BOOK A CALL</span>
-              <span className="w-7 h-7 rounded-full bg-black text-white group-hover:bg-white group-hover:text-red-600 flex items-center justify-center transition-all duration-300 group-hover:rotate-45">
-                <ArrowUpRight size={14} />
-              </span>
+          <div className="flex items-center gap-2">
+            <LanguageToggle className="h-12!" />
+            <button type="button" onClick={bookCall} className="group hidden lg:inline-flex items-center gap-2 h-12 pl-6 pr-5 rounded-full border border-black/20 bg-white text-black hover:bg-red-600 hover:text-white text-sm font-bold transition-colors duration-300 cursor-pointer">
+              {L("Book a call", "कॉल बुक करा")}
+              <ArrowUpRight size={17} className="transition-transform duration-300 group-hover:rotate-45" />
             </button>
-
-            {/* MOBILE MENU TOGGLE */}
             <button
-              onClick={toggleMobileMenu}
-              aria-label="Toggle navigation menu"
-              className="md:hidden flex items-center gap-2.5 bg-[#0a0a0a]/85 backdrop-blur-xl border border-white/15 rounded-full px-4 py-2 text-[11px] tracking-[0.2em] uppercase text-white z-[60] relative cursor-pointer"
+              ref={toggleRef}
+              type="button"
+              aria-expanded={open}
+              aria-controls="site-menu"
+              aria-label={open ? L("Close menu", "मेनू बंद करा") : L("Open menu", "मेनू उघडा")}
+              onClick={() => setOpen(!open)}
+              className="lg:hidden w-12 h-12 rounded-full bg-[#0a0a0a] border border-white/20 text-white flex items-center justify-center cursor-pointer"
             >
-              <span>{mobileOpen ? "CLOSE" : "MENU"}</span>
-              {mobileOpen ? (
-                <X size={15} className="text-red-500" />
-              ) : (
-                <span className="flex flex-col gap-[3px]">
-                  <span className="block w-4 h-[1.5px] bg-white" />
-                  <span className="block w-2.5 h-[1.5px] bg-red-600 ml-auto" />
+              {open ? <X size={20} className="text-red-500" /> : (
+                <span aria-hidden="true" className="flex flex-col gap-1.5">
+                  <span className="block w-5 h-0.5 bg-white" />
+                  <span className="block w-3.5 h-0.5 bg-red-600 ml-auto" />
                 </span>
               )}
             </button>
@@ -206,57 +108,24 @@ const Navone = () => {
         </div>
       </header>
 
-      {/* MOBILE FULLSCREEN AWWWARDS MENU */}
       <div
-        ref={mobileMenuRef}
-        className="fixed -top-[100vh] left-0 w-full h-[100vh] bg-[#070707] flex flex-col justify-between px-6 pt-28 pb-10 text-white md:hidden z-50 will-change-transform border-b border-white/10"
+        id="site-menu"
+        ref={menuRef}
+        inert={!open}
+        data-lenis-prevent
+        className={`lg:hidden fixed inset-0 z-50 bg-[#090909] text-white overflow-y-auto transition-[clip-path] duration-700 ease-lift ${open ? "[clip-path:inset(0)]" : "[clip-path:inset(0_0_100%_0)]"}`}
       >
-        <div className="flex flex-col gap-3">
-          {menuItems.map((item, i) => {
-            const isActive =
-              location.pathname.toLowerCase() === item.path.toLowerCase();
-            return (
-              <div
-                key={item.path}
-                className="overflow-hidden border-b border-white/10 pb-3"
-              >
-                <Link
-                  to={item.path}
-                  onClick={toggleMobileMenu}
-                  ref={(el) => (mobileLinksRef.current[i] = el)}
-                  className={`flex items-baseline justify-between cursor-pointer transition-colors ${
-                    isActive ? "text-red-600" : "text-white hover:text-red-500"
-                  }`}
-                >
-                  <span className="text-[11vw] font-[Casta2] uppercase leading-none">
-                    {item.name}
-                  </span>
-                  <span className="text-xs font-mono tracking-widest text-white/45">
-                    [{item.num}]
-                  </span>
-                </Link>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <button
-            onClick={() => {
-              toggleMobileMenu();
-              scrollToBookCall();
-            }}
-            ref={(el) => (mobileLinksRef.current[menuItems.length] = el)}
-            className="w-full flex items-center justify-between bg-red-600 text-white rounded-full px-6 py-4 text-xs font-bold tracking-[0.22em] uppercase"
-          >
-            <span>BOOK A FITNESS CALL</span>
-            <ArrowUpRight size={18} />
+        <div className={`min-h-full flex flex-col justify-between gap-8 px-5 sm:px-8 pt-24 pb-8 ${open ? "is-in" : ""}`}>
+          <nav aria-label={L("Main menu", "मुख्य मेनू")}>
+            {menuItems.map((item, i) => (
+              <Link key={item.path} to={item.path} onClick={() => setOpen(false)} aria-current={isActive(item.path) ? "page" : undefined} className={`display block py-2 text-[clamp(2.4rem,12.5vw,5rem)] ${isActive(item.path) ? "text-red-600" : "text-white"}`}>
+                <span className="line" style={{ "--i": i }}><span>{L(item.en, item.mr)}</span></span>
+              </Link>
+            ))}
+          </nav>
+          <button type="button" onClick={bookCall} className="w-full min-h-14 px-6 rounded-full bg-red-600 text-white font-bold flex items-center justify-between cursor-pointer">
+            {L("Book a fitness call", "फिटनेस कॉल बुक करा")} <ArrowUpRight size={20} />
           </button>
-
-          <div className="flex items-center justify-between text-[10px] tracking-[0.22em] uppercase text-white/45">
-            <span>MANFLAG FITNESS</span>
-            <span>KUSUR / KARAD, INDIA</span>
-          </div>
         </div>
       </div>
     </>

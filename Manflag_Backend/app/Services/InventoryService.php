@@ -6,6 +6,7 @@ use App\Models\InventoryTransaction;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\Limits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -62,6 +63,12 @@ class InventoryService
             } else {
                 throw ValidationException::withMessages([
                     'type' => ['Invalid inventory adjustment type.'],
+                ]);
+            }
+
+            if ($new > Limits::STOCK) {
+                throw ValidationException::withMessages([
+                    'quantity' => ['Stock cannot be more than ' . Limits::STOCK . '.'],
                 ]);
             }
 
@@ -145,8 +152,8 @@ class InventoryService
 
         foreach ($order->items as $item) {
             $target = $item->product_variant_id
-                ? ProductVariant::lockForUpdate()->find($item->product_variant_id)
-                : Product::lockForUpdate()->find($item->product_id);
+                ? ProductVariant::withTrashed()->lockForUpdate()->find($item->product_variant_id)
+                : Product::withTrashed()->lockForUpdate()->find($item->product_id);
 
             if (!$target) {
                 continue;
@@ -180,7 +187,9 @@ class InventoryService
                 'previous_quantity' => $previous,
                 'change_quantity' => -$item->quantity,
                 'new_quantity' => $new,
-                'reason' => "Order {$order->order_number} confirmed",
+                'reason' => $order->source === Order::SOURCE_COUNTER
+                    ? "Sold at counter ({$order->order_number})"
+                    : "Order {$order->order_number} confirmed",
             ]);
         }
 
@@ -200,8 +209,8 @@ class InventoryService
         if ($order->stock_state === Order::STOCK_RESERVED) {
             foreach ($order->items as $item) {
                 $target = $item->product_variant_id
-                    ? ProductVariant::lockForUpdate()->find($item->product_variant_id)
-                    : Product::lockForUpdate()->find($item->product_id);
+                    ? ProductVariant::withTrashed()->lockForUpdate()->find($item->product_variant_id)
+                    : Product::withTrashed()->lockForUpdate()->find($item->product_id);
 
                 if (!$target) {
                     continue;
@@ -231,8 +240,8 @@ class InventoryService
         if ($order->stock_state === Order::STOCK_DEDUCTED && $restoreDeducted) {
             foreach ($order->items as $item) {
                 $target = $item->product_variant_id
-                    ? ProductVariant::lockForUpdate()->find($item->product_variant_id)
-                    : Product::lockForUpdate()->find($item->product_id);
+                    ? ProductVariant::withTrashed()->lockForUpdate()->find($item->product_variant_id)
+                    : Product::withTrashed()->lockForUpdate()->find($item->product_id);
 
                 if (!$target) {
                     continue;

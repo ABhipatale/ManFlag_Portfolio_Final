@@ -1,85 +1,87 @@
-import React from "react";
+import React, { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 
 import Home from "./components/Pages/Home";
-import AboutPage from "./components/Pages/AboutPage";
 import Cursor from "./components/3d/Cursor";
 import SmoothScroll from "./components/3d/SmoothScroll";
-import Work from "./components/Pages/Work";
-import { Contact } from "./components/Pages/Contact";
-import BookCall from "./components/Contact/BookCall";
-import Gallery from "./components/Pages/Gallery";
-
+import ErrorBoundary from "./components/Site/ErrorBoundary";
+import QuickBar from "./components/Site/QuickBar";
+import RouteEffects from "./components/Site/RouteEffects";
 import { CartProvider } from "./context/CartContext";
-import { AdminAuthProvider } from "./context/AdminAuthContext";
+import { LanguageProvider } from "./i18n/LanguageContext";
+import { SHOP_READY } from "./lib/site";
 
-// Storefront pages (isolated)
-import ShopPage from "./pages/Shop/ShopPage";
-import ProductDetailsPage from "./pages/Shop/ProductDetailsPage";
-import CartPage from "./pages/Shop/CartPage";
-import CheckoutPage from "./pages/Shop/CheckoutPage";
-import OrderConfirmationPage from "./pages/Shop/OrderConfirmationPage";
+// Only Home is in the first download. The other pages arrive when needed, or quietly once Home is idle.
+const sitePages = {
+  about: () => import("./components/Pages/AboutPage"),
+  works: () => import("./components/Pages/Work"),
+  gallery: () => import("./components/Pages/Gallery"),
+  contact: () => import("./components/Pages/Contact"),
+  booking: () => import("./components/Pages/BookingPage"),
+};
+const AboutPage = lazy(sitePages.about);
+const Work = lazy(sitePages.works);
+const Gallery = lazy(sitePages.gallery);
+const Contact = lazy(sitePages.contact);
+const BookingPage = lazy(sitePages.booking);
 
-// Admin dashboard (isolated & protected)
-import AdminLayout from "./components/Admin/AdminLayout";
-import AdminLoginPage from "./pages/Admin/AdminLoginPage";
-import AdminDashboardPage from "./pages/Admin/AdminDashboardPage";
-import AdminProductsPage from "./pages/Admin/AdminProductsPage";
-import AdminCategoriesPage from "./pages/Admin/AdminCategoriesPage";
-import AdminInventoryPage from "./pages/Admin/AdminInventoryPage";
-import AdminOrdersPage from "./pages/Admin/AdminOrdersPage";
-import AdminCustomersPage from "./pages/Admin/AdminCustomersPage";
-import AdminInquiriesPage from "./pages/Admin/AdminInquiriesPage";
-import AdminReportsPage from "./pages/Admin/AdminReportsPage";
-import AdminSettingsPage from "./pages/Admin/AdminSettingsPage";
+const ShopPage = lazy(() => import("./pages/Shop/ShopPage"));
+const ProductDetailsPage = lazy(() => import("./pages/Shop/ProductDetailsPage"));
+const CartPage = lazy(() => import("./pages/Shop/CartPage"));
+const CheckoutPage = lazy(() => import("./pages/Shop/CheckoutPage"));
+const OrderConfirmationPage = lazy(() => import("./pages/Shop/OrderConfirmationPage"));
+const AdminRoutes = lazy(() => import("./pages/Admin/AdminRoutes"));
 
 const App = () => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!navigator.connection?.saveData && !window.location.pathname.startsWith("/admin")) Object.values(sitePages).forEach((load) => load().catch(() => {}));
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
-    <AdminAuthProvider>
+    <ErrorBoundary>
+    <LanguageProvider>
       <CartProvider>
         <Router>
           <div className="min-h-screen bg-black text-white">
-            {/* Global Components (automatically disabled on /admin/*) */}
+            <RouteEffects />
             <Cursor />
             <SmoothScroll />
 
-            {/* Routes */}
-            <Routes>
-              {/* Existing Portfolio Routes (Preserved) */}
-              <Route path="/" element={<Home />} />
-              <Route path="/about" element={<AboutPage />} />
-              <Route path="works" element={<Work />} />
-              <Route path="Gallery" element={<Gallery />} />
-              <Route path="/contact" element={<Contact />} />
-              <Route path="BookCall" element={<BookCall />} />
+            <Suspense fallback={<div className="min-h-screen bg-black" role="status" aria-label="Loading" />}>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/works" element={<Work />} />
+                <Route path="/Gallery" element={<Gallery />} />
+                <Route path="/contact" element={<Contact />} />
+                <Route path="/BookCall" element={<BookingPage />} />
 
-              {/* Storefront Routes */}
-              <Route path="/shop" element={<ShopPage />} />
-              <Route path="/shop/category/:slug" element={<ShopPage />} />
-              <Route path="/shop/product/:slug" element={<ProductDetailsPage />} />
-              <Route path="/cart" element={<CartPage />} />
-              <Route path="/checkout" element={<CheckoutPage />} />
-              <Route path="/order-confirmation/:orderNumber" element={<OrderConfirmationPage />} />
+                {/* The shop and admin need the server, so a build without one leaves them out */}
+                {SHOP_READY && (
+                  <>
+                    <Route path="/shop" element={<ShopPage />} />
+                    <Route path="/shop/category/:slug" element={<ShopPage />} />
+                    <Route path="/shop/product/:slug" element={<ProductDetailsPage />} />
+                    <Route path="/cart" element={<CartPage />} />
+                    <Route path="/checkout" element={<CheckoutPage />} />
+                    <Route path="/order-confirmation/:orderNumber" element={<OrderConfirmationPage key="confirmation" />} />
+                    <Route path="/track-order" element={<OrderConfirmationPage key="track" />} />
+                    <Route path="/admin/*" element={<AdminRoutes />} />
+                  </>
+                )}
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
 
-              {/* Admin Auth & Protected Dashboard Routes */}
-              <Route path="/admin/login" element={<AdminLoginPage />} />
-              <Route path="/admin" element={<AdminLayout />}>
-                <Route index element={<Navigate to="/admin/dashboard" replace />} />
-                <Route path="dashboard" element={<AdminDashboardPage />} />
-                <Route path="products" element={<AdminProductsPage />} />
-                <Route path="categories" element={<AdminCategoriesPage />} />
-                <Route path="inventory" element={<AdminInventoryPage />} />
-                <Route path="orders" element={<AdminOrdersPage />} />
-                <Route path="customers" element={<AdminCustomersPage />} />
-                <Route path="inquiries" element={<AdminInquiriesPage />} />
-                <Route path="reports" element={<AdminReportsPage />} />
-                <Route path="settings" element={<AdminSettingsPage />} />
-              </Route>
-            </Routes>
+            <QuickBar />
           </div>
         </Router>
       </CartProvider>
-    </AdminAuthProvider>
+    </LanguageProvider>
+    </ErrorBoundary>
   );
 };
 

@@ -1,302 +1,164 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { X, Plus } from "lucide-react";
-import {
-  adjustInventory,
-  fetchInventory,
-  fetchInventoryTransactions,
-} from "../../api/adminApi";
+import { Plus } from "lucide-react";
+import { adjustInventory, fetchInventory, fetchInventoryTransactions } from "../../api/adminApi";
 import { triggerAdminRefresh } from "../../components/Admin/AdminLayout";
+import { Button, IconButton, ListState, Modal, PageHeader, Pager, SearchInput, StatusBadge, Tabs, TextField, Thumb } from "../../components/Admin/ui";
+import { useFeedback } from "../../context/AdminFeedbackContext";
+import { useAdminData } from "../../hooks/useAdminData";
+import { errorText, formatWhen, STOCK_STATUS } from "../../lib/orders";
 
-export default function AdminInventoryPage() {
-  const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState("stock");
-  const [rows, setRows] = useState([]);
-  const [transactions, setTransactions] = useState([]);
-  const [filter, setFilter] = useState(searchParams.get("filter") || "all");
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState(null);
-  const [adj, setAdj] = useState({ type: "restock", quantity: "", reason: "" });
-  const [error, setError] = useState("");
-  const [toast, setToast] = useState("");
-  const [saving, setSaving] = useState(false);
+const REASONS = [
+  { type: "restock", label: "New stock arrived", sign: 1 },
+  { type: "correction", label: "Correct the count", sign: 0 },
+  { type: "return_restore", label: "Customer return", sign: 1 },
+  { type: "damaged", label: "Damaged", sign: -1 },
+  { type: "expired", label: "Expired", sign: -1 },
+  { type: "manual_reduce", label: "Remove (other)", sign: -1 },
+];
 
-  const notify = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(""), 2400);
-  };
+const HISTORY_LABELS = {
+  restock: "New stock", manual_add: "Added", manual_reduce: "Removed", correction: "Count corrected", damaged: "Damaged",
+  expired: "Expired", return_restore: "Returned", sale_deduction: "Sold", reservation: "Kept for order", reservation_release: "Order released",
+};
 
-  const loadStock = () => {
-    fetchInventory({ filter, search }).then((res) => setRows(res.data || []));
-  };
+function AdjustModal({ row, onClose, onSaved }) {
+  const { notify, fail } = useFeedback();
+  const [reason, setReason] = useState(REASONS[0]);
+  const [quantity, setQuantity] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const loadTx = () => {
-    fetchInventoryTransactions().then((res) => setTransactions(res.data?.data || []));
-  };
+  const amount = quantity === "" ? null : Number(quantity);
+  const result = amount === null ? null : reason.sign === 0 ? amount : row.stock_quantity + reason.sign * amount;
+  const problem = result === null ? "" : result < 0 ? `You only have ${row.stock_quantity}.` : result < row.reserved_quantity ? `${row.reserved_quantity} are kept for open orders.` : "";
+  const valid = amount !== null && Number.isInteger(amount) && (reason.sign === 0 ? amount >= 0 : amount > 0) && !problem;
+  const name = `${row.product_name}${row.variant_label ? ` (${row.variant_label})` : ""}`;
 
-  useEffect(() => {
-    if (tab === "stock") loadStock();
-    else loadTx();
-  }, [tab, filter, search]);
-
-  const quickRestock = async (row, qty) => {
-    try {
-      await adjustInventory({
-        product_id: row.product_id,
-        product_variant_id: row.product_variant_id,
-        type: "restock",
-        quantity: qty,
-        reason: `Quick restock (+${qty})`,
-      });
-      notify(`+${qty} added to ${row.product_name}`);
-      loadStock();
-      triggerAdminRefresh();
-    } catch (err) {
-      notify(err?.message || "Restock failed.");
-    }
-  };
-
-  const handleAdjust = async (e) => {
+  const save = async (e) => {
     e.preventDefault();
-    setSaving(true);
-    setError("");
+    if (!valid) return;
+    setBusy(true);
     try {
-      await adjustInventory({
-        product_id: selected.product_id,
-        product_variant_id: selected.product_variant_id,
-        type: adj.type,
-        quantity: Number(adj.quantity),
-        reason: adj.reason,
-      });
-      notify("Stock updated.");
-      setSelected(null);
-      setAdj({ type: "restock", quantity: "", reason: "" });
-      loadStock();
+      await adjustInventory({ product_id: row.product_id, product_variant_id: row.product_variant_id, type: reason.type, quantity: amount, reason: note || reason.label });
+      notify(`${name}: now ${result} in shop`);
       triggerAdminRefresh();
+      onSaved();
     } catch (err) {
-      const first = err?.errors ? Object.values(err.errors).flat()[0] : null;
-      setError(first || err?.message || "Adjustment failed.");
-    } finally {
-      setSaving(false);
+      fail(errorText(err));
+      setBusy(false);
     }
   };
-
-  const lowCount = rows.filter((r) => r.status === "low_stock").length;
-  const outCount = rows.filter((r) => r.status === "out_of_stock").length;
-  const reservedTotal = rows.reduce((s, r) => s + Number(r.reserved_quantity || 0), 0);
 
   return (
-    <div className="space-y-5">
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[120] bg-emerald-600 text-white text-xs font-bold uppercase tracking-wider px-5 py-3 rounded-full shadow-2xl">
-          {toast}
-        </div>
-      )}
-
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">Inventory</h1>
-          <p className="text-sm text-white/50">Use +5 / +10 for instant restocks or open Adjust for exact edits.</p>
-        </div>
-        <div className="inline-flex rounded-full border border-white/15 p-1 bg-[#0e0e0e]">
-          {[["stock", "Current Stock"], ["history", "Audit History"]].map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setTab(k)}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${
-                tab === k ? "bg-red-600 text-white" : "text-white/60 hover:text-white"
-              }`}
-            >
-              {label}
+    <Modal
+      title={row.product_name}
+      subtitle={`${row.variant_label ? `${row.variant_label} · ` : ""}${row.stock_quantity} in shop now`}
+      onClose={onClose}
+      footer={<Button type="submit" form="adjust-stock" size="lg" variant="success" busy={busy} disabled={!valid} className="w-full">{valid ? `Save, ${result} in shop` : "Save"}</Button>}
+    >
+      <form id="adjust-stock" onSubmit={save} className="space-y-5">
+        <div role="group" aria-label="What happened?" className="grid grid-cols-2 gap-2">
+          {REASONS.map((r) => (
+            <button key={r.type} type="button" aria-pressed={reason === r} onClick={() => setReason(r)} className={`min-h-12 px-3 rounded-xl text-sm font-semibold border cursor-pointer ${reason === r ? "bg-white text-black border-white" : "border-white/15 text-white/75 hover:border-white/40"}`}>
+              {r.label}
             </button>
           ))}
         </div>
-      </div>
-
-      {tab === "stock" && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4">
-            <p className="text-[11px] text-white/50">Items Listed</p>
-            <p className="text-xl font-extrabold mt-1">{rows.length}</p>
-          </div>
-          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-            <p className="text-[11px] text-amber-300/80">Low Stock</p>
-            <p className="text-xl font-extrabold text-amber-400 mt-1">{lowCount}</p>
-          </div>
-          <div className="rounded-xl border border-red-600/25 bg-red-600/5 p-4">
-            <p className="text-[11px] text-red-300/80">Out of Stock</p>
-            <p className="text-xl font-extrabold text-red-400 mt-1">{outCount}</p>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-[#0e0e0e] p-4">
-            <p className="text-[11px] text-white/50">Reserved (Pending)</p>
-            <p className="text-xl font-extrabold text-white mt-1">{reservedTotal}</p>
-          </div>
-        </div>
-      )}
-
-      {tab === "stock" ? (
-        <>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search product or SKU..."
-              className="flex-1 bg-[#0e0e0e] border border-white/15 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-red-600"
-            />
-            <div className="flex flex-wrap gap-2">
-              {[["all", "All"], ["low_stock", "Low Stock"], ["out_of_stock", "Out of Stock"], ["in_stock", "In Stock"]].map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setFilter(k)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
-                    filter === k ? "bg-red-600 border-red-600 text-white" : "border-white/15 text-white/65"
-                  }`}
-                >
-                  {label}
-                </button>
+        <div>
+          <TextField autoFocus label={reason.sign === 0 ? "How many are really in the shop?" : "How many?"} type="number" inputMode="numeric" min="0" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+          {problem && <p role="alert" className="text-sm text-red-300 mt-2">{problem}</p>}
+          {reason.sign === 1 && (
+            <div className="flex gap-2 mt-3">
+              {[5, 10, 20, 50].map((n) => (
+                <Button key={n} size="sm" variant="secondary" className="flex-1" onClick={() => setQuantity(String((Number(quantity) || 0) + n))}>+{n}</Button>
               ))}
             </div>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-[#0e0e0e] overflow-x-auto">
-            <table className="w-full text-sm text-left min-w-[760px]">
-              <thead className="border-b border-white/10 text-[11px] font-mono uppercase text-white/45">
-                <tr>
-                  <th className="p-4">Product / Variant</th>
-                  <th className="p-4">SKU</th>
-                  <th className="p-4">Physical</th>
-                  <th className="p-4">Reserved</th>
-                  <th className="p-4">Available</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4 text-right">Quick Restock / Adjust</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/10">
-                {rows.length === 0 ? (
-                  <tr><td colSpan={7} className="p-8 text-center text-white/45">No matching inventory rows.</td></tr>
-                ) : rows.map((row, idx) => (
-                  <tr key={idx} className="hover:bg-white/[0.02]">
-                    <td className="p-4">
-                      <p className="font-semibold">{row.product_name}</p>
-                      {row.variant_label && <p className="text-xs text-white/50">{row.variant_label}</p>}
-                    </td>
-                    <td className="p-4 font-mono text-xs text-white/60">{row.sku}</td>
-                    <td className="p-4 font-mono">{row.stock_quantity}</td>
-                    <td className="p-4 font-mono text-amber-400">{row.reserved_quantity}</td>
-                    <td className="p-4 font-mono font-bold">{row.available_stock}</td>
-                    <td className="p-4">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono uppercase ${
-                        row.status === "out_of_stock" ? "bg-red-600/20 text-red-400" :
-                        row.status === "low_stock" ? "bg-amber-500/20 text-amber-400" :
-                        "bg-emerald-500/15 text-emerald-400"
-                      }`}>
-                        {row.status.replace(/_/g, " ")}
-                      </span>
-                    </td>
-                    <td className="p-4 text-right whitespace-nowrap space-x-1.5">
-                      <button
-                        type="button"
-                        onClick={() => quickRestock(row, 5)}
-                        className="inline-flex items-center gap-0.5 px-2.5 py-1.5 rounded-full bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[11px] font-mono font-bold cursor-pointer transition-colors"
-                      >
-                        <Plus size={11} />5
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => quickRestock(row, 10)}
-                        className="inline-flex items-center gap-0.5 px-2.5 py-1.5 rounded-full bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[11px] font-mono font-bold cursor-pointer transition-colors"
-                      >
-                        <Plus size={11} />10
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setSelected(row); setError(""); }}
-                        className="px-3.5 py-1.5 rounded-full border border-white/20 hover:border-red-600 hover:bg-red-600 text-xs font-semibold cursor-pointer transition-colors"
-                      >
-                        Adjust
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      ) : (
-        <div className="rounded-2xl border border-white/10 bg-[#0e0e0e] overflow-x-auto">
-          <table className="w-full text-sm text-left min-w-[700px]">
-            <thead className="border-b border-white/10 text-[11px] font-mono uppercase text-white/45">
-              <tr>
-                <th className="p-4">Date</th>
-                <th className="p-4">Product</th>
-                <th className="p-4">Type</th>
-                <th className="p-4">Prev → New</th>
-                <th className="p-4">Reason</th>
-                <th className="p-4">By</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/10">
-              {transactions.length === 0 ? (
-                <tr><td colSpan={6} className="p-8 text-center text-white/45">No stock transactions yet.</td></tr>
-              ) : transactions.map((tx) => (
-                <tr key={tx.id}>
-                  <td className="p-4 text-xs text-white/55 font-mono">
-                    {new Date(tx.created_at).toLocaleString()}
-                  </td>
-                  <td className="p-4">
-                    <p className="font-semibold">{tx.product?.name}</p>
-                    {tx.variant && <p className="text-xs text-white/45">{tx.variant.label}</p>}
-                  </td>
-                  <td className="p-4 text-xs font-mono uppercase text-red-400">{tx.type.replace(/_/g, " ")}</td>
-                  <td className="p-4 font-mono text-xs">{tx.previous_quantity} → <span className="text-white font-bold">{tx.new_quantity}</span></td>
-                  <td className="p-4 text-xs text-white/65">{tx.reason || "—"}</td>
-                  <td className="p-4 text-xs text-white/55">{tx.user?.name || "System"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          )}
         </div>
-      )}
+        <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Supplier name or bill number" />
+      </form>
+    </Modal>
+  );
+}
 
-      {selected && (
-        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#0e0e0e] border border-white/15 rounded-3xl p-6 space-y-5">
-            <div className="flex justify-between items-center border-b border-white/10 pb-3">
-              <div>
-                <h2 className="text-lg font-bold">Adjust Stock</h2>
-                <p className="text-xs text-white/50">{selected.product_name} {selected.variant_label ? `— ${selected.variant_label}` : ""}</p>
-              </div>
-              <button type="button" onClick={() => setSelected(null)} className="cursor-pointer"><X size={18} /></button>
+function StockHistory() {
+  const [page, setPage] = useState(1);
+  const { data, error, loading, reload } = useAdminData(() => fetchInventoryTransactions({ page }).then((r) => r.data), page);
+  const list = data?.data || [];
+  return (
+    <ListState loading={loading} error={error} onRetry={reload} empty={list.length === 0 && { title: "No stock changes yet" }}>
+      <ul className="rounded-2xl border border-white/10 bg-[#0e0e0e] divide-y divide-white/10">
+        {list.map((tx) => (
+          <li key={tx.id} className="p-4 flex gap-4 text-sm">
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold">{tx.product?.name}{tx.variant ? ` (${tx.variant.label})` : ""}</p>
+              <p className="text-white/60 mt-0.5">{HISTORY_LABELS[tx.type] || tx.type}{tx.reason && tx.reason !== REASONS.find((r) => r.type === tx.type)?.label ? `: ${tx.reason}` : ""}</p>
+              <p className="text-xs text-white/45 mt-1">{formatWhen(tx.created_at)} · {tx.user?.name || "Online order"}</p>
             </div>
-            <p className="text-xs font-mono text-white/65">
-              Physical: <span className="text-white font-bold">{selected.stock_quantity}</span> · Reserved: <span className="text-amber-400">{selected.reserved_quantity}</span>
+            <p className="text-right tabular-nums shrink-0">
+              {tx.change_quantity !== 0 && <span className={`font-bold ${tx.change_quantity > 0 ? "text-emerald-300" : "text-red-300"}`}>{tx.change_quantity > 0 ? "+" : "−"}{Math.abs(tx.change_quantity)}</span>}
+              <span className="block text-xs text-white/50 mt-0.5">{tx.new_quantity} in shop</span>
             </p>
-            <form onSubmit={handleAdjust} className="space-y-4">
-              <select value={adj.type} onChange={(e) => setAdj((p) => ({ ...p, type: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm">
-                <option value="restock">Add New Stock (Restock)</option>
-                <option value="manual_add">Manual Add</option>
-                <option value="manual_reduce">Manual Reduce</option>
-                <option value="damaged">Damaged Product</option>
-                <option value="expired">Expired Product</option>
-                <option value="return_restore">Customer Return Restore</option>
-                <option value="correction">Set Exact Quantity (Correction)</option>
-              </select>
-              <input required type="number" min="0" placeholder={adj.type === "correction" ? "New exact quantity" : "Quantity"} value={adj.quantity} onChange={(e) => setAdj((p) => ({ ...p, quantity: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-              <input placeholder="Reason / note (optional)" value={adj.reason} onChange={(e) => setAdj((p) => ({ ...p, reason: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-              {error && <p className="text-xs text-red-400">{error}</p>}
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setSelected(null)} className="px-5 py-2 rounded-full border border-white/15 text-xs cursor-pointer">Cancel</button>
-                <button type="submit" disabled={saving} className="px-6 py-2 rounded-full bg-red-600 text-white text-xs font-bold cursor-pointer">
-                  {saving ? "Saving..." : "Save Adjustment"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3"><Pager page={data} onPage={setPage} /></div>
+    </ListState>
+  );
+}
+
+export default function AdminInventoryPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view = searchParams.get("filter") || "all";
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState(null);
+  const { data, error, loading, reload } = useAdminData(() => fetchInventory({ search }), search, { delay: search ? 250 : 0 });
+
+  const stats = data?.stats || {};
+  const order = { out_of_stock: 0, low_stock: 1, in_stock: 2 };
+  const rows = (data?.data || [])
+    .filter((r) => view === "all" || r.status === view)
+    .sort((a, b) => order[a.status] - order[b.status]);
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Stock" text={data ? `${stats.units} units in shop${stats.reserved ? `, ${stats.reserved} kept for open orders` : ""}` : "What is on your shelf"} />
+      <Tabs
+        label="Stock"
+        value={view}
+        onChange={(filter) => setSearchParams(filter === "all" ? {} : { filter }, { replace: true })}
+        options={[["all", "All", stats.total], ["out_of_stock", "Out of stock", stats.out], ["low_stock", "Low", stats.low], ["history", "History"]]}
+      />
+
+      {view === "history" ? <StockHistory /> : (
+        <>
+          <SearchInput value={search} onChange={setSearch} placeholder="Search product, flavour or code" />
+          <ListState loading={loading} error={error} onRetry={reload} empty={rows.length === 0 && { title: search ? "No matching products" : "Nothing here", text: !search && view !== "all" ? "All your products are well stocked." : undefined }}>
+            <ul className="space-y-2">
+              {rows.map((row) => (
+                <li key={`${row.product_id}-${row.product_variant_id}`} className="rounded-2xl border border-white/10 bg-[#0e0e0e] p-3 sm:p-4 flex items-center gap-3 sm:gap-4">
+                  <Thumb url={row.image_url} />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold leading-snug line-clamp-2">{row.product_name}</p>
+                    <p className="text-sm text-white/55 truncate">{row.variant_label || row.category_name}</p>
+                    {row.status !== "in_stock" && <div className="mt-1.5 sm:hidden"><StatusBadge map={STOCK_STATUS} value={row.status} /></div>}
+                  </div>
+                  <div className="hidden sm:block"><StatusBadge map={STOCK_STATUS} value={row.status} /></div>
+                  <div className="text-right w-12 sm:w-24">
+                    <p className="text-xl font-extrabold tabular-nums">{row.available_stock}</p>
+                    <p className="text-xs text-white/50">{row.reserved_quantity > 0 ? `+${row.reserved_quantity} kept` : "to sell"}</p>
+                  </div>
+                  <IconButton label={`Change stock of ${row.product_name}${row.variant_label ? ` ${row.variant_label}` : ""}`} icon={Plus} onClick={() => setSelected(row)} className="sm:hidden bg-white/[0.08]" />
+                  <Button size="sm" variant="secondary" icon={Plus} onClick={() => setSelected(row)} className="max-sm:hidden">Stock</Button>
+                </li>
+              ))}
+            </ul>
+          </ListState>
+        </>
       )}
+
+      {selected && <AdjustModal row={selected} onClose={() => setSelected(null)} onSaved={() => { setSelected(null); reload(); }} />}
     </div>
   );
 }

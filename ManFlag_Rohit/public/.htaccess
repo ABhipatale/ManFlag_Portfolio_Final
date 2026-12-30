@@ -1,0 +1,48 @@
+# Server settings for the website folder (Hostinger). Upload this file together with index.html.
+
+Options -Indexes
+AddDefaultCharset utf-8
+
+<IfModule mod_mime.c>
+  AddType image/webp .webp
+  AddType font/woff2 .woff2
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # One address for the website
+  RewriteCond %{HTTP_HOST} ^www\.manflagfitness\.com$ [NC]
+  RewriteRule ^ https://manflagfitness.com%{REQUEST_URI} [L,R=301]
+
+  # A missing file must be a real "not found", never the home page
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^(assets|media|Images|Fonts)/ - [L,R=404]
+
+  # Pages such as /shop or /admin are drawn by index.html
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-Frame-Options "SAMEORIGIN"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+
+  # Files in /assets get a new name with every update, so they can be kept for a year.
+  # index.html must always be fresh, otherwise visitors stay on the old website.
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "-[A-Za-z0-9_-]{8}\.(js|css|woff2?)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  <FilesMatch "\.(webp|jpe?g|png|svg|mp4|otf|ttf)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript text/javascript application/json image/svg+xml application/xml font/ttf font/otf
+</IfModule>

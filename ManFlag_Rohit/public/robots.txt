@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /admin
+Disallow: /checkout
+Disallow: /cart
+Disallow: /order-confirmation
+Disallow: /track-order
+
+Sitemap: https://manflagfitness.com/sitemap.xml

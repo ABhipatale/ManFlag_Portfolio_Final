@@ -1,235 +1,175 @@
-import React, { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { X, Phone } from "lucide-react";
-import {
-  convertInquiryToOrder,
-  fetchAdminInquiries,
-  fetchAdminProducts,
-  updateAdminInquiry,
-} from "../../api/adminApi";
+import React, { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { MessageCircle, Phone, ShoppingBag } from "lucide-react";
+import { convertInquiryToOrder, fetchAdminInquiries, fetchAdminProducts, updateAdminInquiry } from "../../api/adminApi";
+import { formatINR } from "../../api/shopApi";
 import { triggerAdminRefresh } from "../../components/Admin/AdminLayout";
+import { Button, ListState, Modal, PageHeader, Pager, SearchInput, SelectField, StatusBadge, Stepper, Tabs, TextField } from "../../components/Admin/ui";
+import { useFeedback } from "../../context/AdminFeedbackContext";
+import { useAdminData } from "../../hooks/useAdminData";
+import { errorText, formatWhen, INQUIRY_STATUS, whatsappLink } from "../../lib/orders";
 
-export default function AdminInquiriesPage() {
-  const [searchParams] = useSearchParams();
-  const [inquiries, setInquiries] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "");
-  const [active, setActive] = useState(null);
-  const [note, setNote] = useState("");
-  const [status, setStatus] = useState("new");
-  const [conv, setConv] = useState({ product_id: "", product_variant_id: "", quantity: 1 });
-  const [feedback, setFeedback] = useState("");
-  const [toast, setToast] = useState("");
+const greeting = (q) =>
+  `Hi ${q.customer_name}, this is ManFlag Fitness. You asked about ${q.product_name}${q.variant_label ? ` (${q.variant_label})` : ""}. `;
 
-  const notify = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(""), 2400);
-  };
+function OrderFromInquiry({ inquiry, onCreated }) {
+  const { fail } = useFeedback();
+  const products = useAdminData(() => fetchAdminProducts({ per_page: 100 }).then((r) => r.data.data));
+  const [productId, setProductId] = useState(String(inquiry.product_id || ""));
+  const [optionId, setOptionId] = useState(String(inquiry.product_variant_id || ""));
+  const [quantity, setQuantity] = useState(1);
+  const [busy, setBusy] = useState(false);
 
-  const load = () => {
-    fetchAdminInquiries({ status: statusFilter }).then((res) =>
-      setInquiries(res.data?.data || [])
-    );
-  };
+  const product = products.data?.find((p) => String(p.id) === productId);
+  const options = product?.has_variants ? product.variants.filter((v) => v.is_active) : [];
+  const chosen = product?.has_variants ? options.find((v) => String(v.id) === optionId) : product;
 
-  useEffect(load, [statusFilter]);
-  useEffect(() => {
-    fetchAdminProducts({ per_page: 100 }).then((res) => setProducts(res.data?.data || []));
-  }, []);
-
-  const openInquiry = (inq) => {
-    setActive(inq);
-    setNote(inq.internal_note || "");
-    setStatus(inq.status);
-    setConv({
-      product_id: inq.product_id || products[0]?.id || "",
-      product_variant_id: inq.product_variant_id || "",
-      quantity: 1,
-    });
-    setFeedback("");
-  };
-
-  const quickStatus = async (inq, next) => {
-    await updateAdminInquiry(inq.id, { status: next });
-    notify(`Marked ${next}`);
-    load();
-    triggerAdminRefresh();
-  };
-
-  const handleUpdate = async () => {
-    const res = await updateAdminInquiry(active.id, { status, internal_note: note });
-    setActive(res.data);
-    setFeedback("Inquiry updated.");
-    notify("Inquiry saved.");
-    load();
-    triggerAdminRefresh();
-  };
-
-  const selectedProduct = products.find((p) => String(p.id) === String(conv.product_id));
-
-  const handleConvert = async (e) => {
-    e.preventDefault();
+  const create = async () => {
+    setBusy(true);
     try {
-      const res = await convertInquiryToOrder(active.id, {
-        items: [
-          {
-            product_id: Number(conv.product_id),
-            product_variant_id: conv.product_variant_id ? Number(conv.product_variant_id) : null,
-            quantity: Number(conv.quantity),
-          },
-        ],
+      const { data } = await convertInquiryToOrder(inquiry.id, {
+        items: [{ product_id: product.id, product_variant_id: product.has_variants ? chosen.id : null, quantity }],
       });
-      setFeedback(`Converted to Order ${res.data.order_number}!`);
-      notify(`Order ${res.data.order_number} created!`);
-      setActive((p) => ({ ...p, status: "converted", converted_order_id: res.data.id }));
-      load();
-      triggerAdminRefresh();
+      onCreated(data);
     } catch (err) {
-      setFeedback(err?.message || "Could not convert inquiry.");
+      fail(errorText(err));
+      setBusy(false);
     }
   };
 
   return (
-    <div className="space-y-5">
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[120] bg-emerald-600 text-white text-xs font-bold uppercase tracking-wider px-5 py-3 rounded-full shadow-2xl">
-          {toast}
-        </div>
+    <div className="space-y-4 rounded-xl bg-white/[0.05] p-4">
+      <p className="font-semibold">Make a pickup order</p>
+      <SelectField label="Product" value={productId} onChange={(e) => { setProductId(e.target.value); setOptionId(""); setQuantity(1); }}>
+        <option value="">Choose…</option>
+        {(products.data || []).map((p) => <option key={p.id} value={p.id} disabled={p.available_stock <= 0}>{p.name}{p.available_stock <= 0 ? " (out of stock)" : ""}</option>)}
+      </SelectField>
+      {options.length > 0 && (
+        <SelectField label="Option" value={optionId} onChange={(e) => { setOptionId(e.target.value); setQuantity(1); }}>
+          <option value="">Choose…</option>
+          {options.map((v) => <option key={v.id} value={v.id} disabled={v.available_stock <= 0}>{v.label}{v.available_stock <= 0 ? " (out of stock)" : ""}</option>)}
+        </SelectField>
       )}
-
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">Inquiries</h1>
-        <p className="text-sm text-white/50">Follow up with customers and convert inquiries directly into pickup orders.</p>
+      <div className="flex items-center justify-between gap-3">
+        <Stepper value={quantity} max={Math.max(1, chosen?.available_stock || 1)} onChange={setQuantity} />
+        <Button icon={ShoppingBag} busy={busy} disabled={!chosen || chosen.available_stock <= 0} onClick={create}>
+          {chosen ? `Create order, ${formatINR(chosen.selling_price * quantity)}` : "Create order"}
+        </Button>
       </div>
+    </div>
+  );
+}
 
-      <div className="flex flex-wrap gap-2">
-        {[["", "All"], ["new", "New"], ["contacted", "Contacted"], ["interested", "Interested"], ["converted", "Converted"], ["closed", "Closed"]].map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setStatusFilter(k)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
-              statusFilter === k ? "bg-red-600 border-red-600 text-white" : "border-white/15 text-white/65"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+function InquiryModal({ inquiry, onClose, onChanged }) {
+  const { notify, fail } = useFeedback();
+  const [status, setStatus] = useState(inquiry.status);
+  const [note, setNote] = useState(inquiry.internal_note || "");
+  const [busy, setBusy] = useState(false);
+  const [ordering, setOrdering] = useState(false);
+  const [order, setOrder] = useState(inquiry.converted_order || null);
+
+  const save = async (patch, done) => {
+    setBusy(true);
+    try {
+      await updateAdminInquiry(inquiry.id, patch);
+      if (done) notify(done);
+      triggerAdminRefresh();
+      onChanged();
+      return true;
+    } catch (err) {
+      fail(errorText(err));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const replied = () => {
+    if (status !== "new") return;
+    setStatus("contacted");
+    save({ status: "contacted" });
+  };
+
+  const statuses = Object.entries(INQUIRY_STATUS).filter(([key]) => key !== "converted" || status === "converted");
+
+  return (
+    <Modal
+      title={inquiry.customer_name}
+      subtitle={`${inquiry.customer_phone} · ${formatWhen(inquiry.created_at)}`}
+      onClose={onClose}
+      footer={<Button busy={busy} onClick={async () => (await save({ status, internal_note: note }, "Saved")) && onClose()}>Save</Button>}
+    >
+      <div className="space-y-5">
+        <div className="rounded-xl bg-white/[0.05] p-4">
+          <p className="text-xs text-white/55 mb-1">{inquiry.product_name}{inquiry.variant_label ? ` (${inquiry.variant_label})` : ""}</p>
+          <p className="text-[15px] leading-relaxed whitespace-pre-line">{inquiry.message}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button as="a" icon={MessageCircle} variant="success" className="flex-1" href={whatsappLink(inquiry.customer_phone, greeting(inquiry))} target="_blank" rel="noreferrer" onClick={replied}>Reply on WhatsApp</Button>
+          <Button as="a" icon={Phone} variant="secondary" href={`tel:${inquiry.customer_phone}`} onClick={replied}>Call</Button>
+        </div>
+        {inquiry.customer?.email && <p className="text-sm text-white/60">Email: <a className="text-white underline underline-offset-4" href={`mailto:${inquiry.customer.email}`}>{inquiry.customer.email}</a></p>}
+
+        {order ? (
+          <p className="text-sm">Order made: <Link to={`/admin/orders?open=${order.id}`} className="font-semibold text-red-300 underline underline-offset-4">{order.order_number}</Link></p>
+        ) : ordering ? (
+          <OrderFromInquiry inquiry={inquiry} onCreated={(created) => { setOrder(created); setStatus("converted"); notify(`Order ${created.order_number} created`); triggerAdminRefresh(); onChanged(); }} />
+        ) : (
+          <Button variant="secondary" icon={ShoppingBag} className="w-full" onClick={() => setOrdering(true)}>Customer wants it, make an order</Button>
+        )}
+
+        <SelectField label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+          {statuses.map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+        </SelectField>
+        <TextField label="Private note" multiline rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Will visit on Saturday" />
       </div>
+    </Modal>
+  );
+}
 
-      <div className="rounded-2xl border border-white/10 bg-[#0e0e0e] overflow-x-auto">
-        <table className="w-full text-sm text-left min-w-[780px]">
-          <thead className="border-b border-white/10 text-[11px] font-mono uppercase text-white/45">
-            <tr>
-              <th className="p-4">Inquiry ID</th>
-              <th className="p-4">Customer</th>
-              <th className="p-4">Product</th>
-              <th className="p-4">Message</th>
-              <th className="p-4">Status</th>
-              <th className="p-4 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/10">
-            {inquiries.length === 0 ? (
-              <tr><td colSpan={6} className="p-8 text-center text-white/45">No inquiries found.</td></tr>
-            ) : inquiries.map((inq) => (
-              <tr key={inq.id} className="hover:bg-white/[0.02]">
-                <td className="p-4 font-mono text-xs text-red-400">{inq.inquiry_number}</td>
-                <td className="p-4">
-                  <p className="font-semibold">{inq.customer_name}</p>
-                  <p className="text-xs text-white/50">{inq.customer_phone}</p>
-                </td>
-                <td className="p-4">{inq.product_name}</td>
-                <td className="p-4 max-w-xs truncate text-white/65">{inq.message}</td>
-                <td className="p-4">
-                  <span className={`text-[10px] font-mono uppercase px-2.5 py-1 rounded-full ${
-                    inq.status === "new" ? "bg-red-600/20 text-red-300" :
-                    inq.status === "converted" ? "bg-emerald-500/20 text-emerald-400" :
-                    "bg-white/10 text-white/80"
-                  }`}>
-                    {inq.status}
-                  </span>
-                </td>
-                <td className="p-4 text-right whitespace-nowrap space-x-1.5">
-                  <a href={`tel:${inq.customer_phone}`} className="inline-flex p-2 rounded-lg border border-white/15 hover:border-emerald-500 hover:text-emerald-400 text-white/65" title="Call Customer">
-                    <Phone size={13} />
-                  </a>
-                  {inq.status === "new" && (
-                    <button type="button" onClick={() => quickStatus(inq, "contacted")} className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-emerald-600 text-[11px] font-semibold cursor-pointer">
-                      Mark Contacted
-                    </button>
-                  )}
-                  <button type="button" onClick={() => openInquiry(inq)} className="px-3.5 py-1.5 rounded-full border border-white/20 hover:border-red-600 text-xs cursor-pointer">
-                    Manage
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+export default function AdminInquiriesPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const status = searchParams.get("status") || "";
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [active, setActive] = useState(null);
+  const params = { status, search, page };
+  const { data, error, loading, reload } = useAdminData(() => fetchAdminInquiries(params), JSON.stringify(params), { delay: search ? 250 : 0 });
+  const counts = data?.counts || {};
+  const list = data?.data?.data || [];
 
-      {active && (
-        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-[#0e0e0e] border border-white/15 rounded-3xl p-6 space-y-5">
-            <div className="flex justify-between items-start border-b border-white/10 pb-3">
-              <div>
-                <p className="text-xs font-mono text-red-500">{active.inquiry_number}</p>
-                <h2 className="text-xl font-bold">{active.customer_name}</h2>
-                <a href={`tel:${active.customer_phone}`} className="text-xs text-emerald-400 inline-flex items-center gap-1 mt-0.5">
-                  <Phone size={12} /> {active.customer_phone}
-                </a>
-                <p className="text-xs text-white/55 mt-0.5">{active.product_name}{active.variant_label ? ` (${active.variant_label})` : ""}</p>
-              </div>
-              <button type="button" onClick={() => setActive(null)} className="cursor-pointer"><X size={18} /></button>
-            </div>
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Inquiries" text="Questions customers sent from product pages." />
+      <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search name, mobile or product" />
+      <Tabs
+        label="Status"
+        value={status}
+        onChange={(next) => { setPage(1); setSearchParams(next ? { status: next } : {}, { replace: true }); }}
+        options={[["", "All"], ...Object.entries(INQUIRY_STATUS).map(([key, { label }]) => [key, label, counts[key]])]}
+      />
 
-            <p className="text-sm text-white/80 bg-black border border-white/10 rounded-xl p-4">
-              {active.message}
-            </p>
-
-            {feedback && <p className="text-xs text-emerald-400">{feedback}</p>}
-
-            <div className="space-y-3">
-              <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm">
-                <option value="new">New</option>
-                <option value="contacted">Contacted</option>
-                <option value="interested">Interested</option>
-                <option value="converted">Converted</option>
-                <option value="closed">Closed</option>
-              </select>
-              <textarea rows={2} placeholder="Internal follow-up note..." value={note} onChange={(e) => setNote(e.target.value)} className="w-full bg-black border border-white/15 rounded-xl px-4 py-2.5 text-sm" />
-              <button type="button" onClick={handleUpdate} className="px-6 py-2 rounded-full bg-white text-black hover:bg-red-600 hover:text-white text-xs font-bold uppercase cursor-pointer">
-                Save Status
+      <ListState loading={loading} error={error} onRetry={reload} empty={list.length === 0 && { title: search || status ? "Nothing here" : "No inquiries yet", text: search || status ? undefined : "Questions from your product pages will appear here." }}>
+        <ul className="space-y-2">
+          {list.map((q) => (
+            <li key={q.id}>
+              <button type="button" onClick={() => setActive(q)} className="w-full rounded-2xl border border-white/10 hover:border-white/25 bg-[#0e0e0e] p-4 text-left cursor-pointer">
+                <span className="flex items-center gap-2">
+                  <span className="font-bold">{q.customer_name}</span>
+                  <StatusBadge map={INQUIRY_STATUS} value={q.status} />
+                  <span className="ml-auto text-xs text-white/45 text-right">{formatWhen(q.created_at)}</span>
+                </span>
+                <span className="block text-sm text-white/55 mt-1">{q.product_name}</span>
+                <span className="block text-sm mt-1 line-clamp-2">{q.message}</span>
+                {q.internal_note && <span className="block text-xs text-amber-200/80 mt-2">Note: {q.internal_note}</span>}
               </button>
-            </div>
+            </li>
+          ))}
+        </ul>
+        <Pager page={data?.data} onPage={setPage} />
+      </ListState>
 
-            {!active.converted_order_id && (
-              <form onSubmit={handleConvert} className="pt-4 border-t border-white/10 space-y-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-red-500">Convert to Pickup Order</p>
-                <div className="grid grid-cols-3 gap-2">
-                  <select required value={conv.product_id} onChange={(e) => setConv((p) => ({ ...p, product_id: e.target.value, product_variant_id: "" }))} className="col-span-2 bg-black border border-white/15 rounded-xl px-3 py-2 text-xs">
-                    <option value="">Select Product</option>
-                    {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                  <input required type="number" min="1" value={conv.quantity} onChange={(e) => setConv((p) => ({ ...p, quantity: e.target.value }))} className="bg-black border border-white/15 rounded-xl px-3 py-2 text-xs" />
-                </div>
-                {selectedProduct?.has_variants && selectedProduct?.variants?.length > 0 && (
-                  <select required value={conv.product_variant_id} onChange={(e) => setConv((p) => ({ ...p, product_variant_id: e.target.value }))} className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs">
-                    <option value="">Select Variant...</option>
-                    {selectedProduct.variants.map((v) => (
-                      <option key={v.id} value={v.id}>{v.label}</option>
-                    ))}
-                  </select>
-                )}
-                <button type="submit" className="px-6 py-2 rounded-full bg-red-600 text-white text-xs font-bold uppercase cursor-pointer">
-                  Create Order From Inquiry
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      {active && <InquiryModal key={active.id} inquiry={active} onClose={() => setActive(null)} onChanged={reload} />}
     </div>
   );
 }

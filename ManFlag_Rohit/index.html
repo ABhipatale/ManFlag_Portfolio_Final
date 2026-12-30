@@ -2,12 +2,115 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ManFlag Fitness — Strength, Discipline & Transformation</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>ManFlag Fitness | Gym in Kusur, Karad</title>
+    <meta name="description" content="ManFlag Fitness is a strength and body transformation gym in Kusur, near Karad, Maharashtra. Training since 2018 with founder and head coach Ganesh Waske." />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ManFlag Fitness" />
+    <meta property="og:title" content="ManFlag Fitness | Gym in Kusur, Karad" />
+    <meta property="og:description" content="Strength and body transformation gym in Kusur, near Karad. Since 2018." />
+    <meta property="og:image" content="https://manflagfitness.com/og-image.jpg" />
+    <meta property="og:url" content="https://manflagfitness.com/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "ExerciseGym",
+        "name": "ManFlag Fitness",
+        "url": "https://manflagfitness.com/",
+        "image": "https://manflagfitness.com/og-image.jpg",
+        "telephone": "+91 97305 02098",
+        "email": "waskeganesh890@gmail.com",
+        "foundingDate": "2018",
+        "founder": { "@type": "Person", "name": "Ganesh Waske" },
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "63Q2+6XX Bus Stop, Karad - Dhebewadi Rd, near Kusur",
+          "addressLocality": "Kusur",
+          "addressRegion": "Maharashtra",
+          "postalCode": "415103",
+          "addressCountry": "IN"
+        }
+      }
+    </script>
+    <!-- Loading screen: a barbell being loaded to 100 kg. It lives here so it shows before any script arrives.
+         src/lib/loader.js lifts it when the first screen is ready. -->
+    <style>
+      body { background: #000; }
+      #loader { position: fixed; inset: 0; z-index: 9990; display: none; color: #fff; font-family: "Archivo Variable", system-ui, sans-serif; }
+      .show-loader #loader { display: block; }
+      .show-loader { overflow: hidden; }
+      #loader .half { position: absolute; left: 0; right: 0; height: 50.2%; background: #0a0a0a; transition: transform .8s cubic-bezier(.76, 0, .24, 1) .28s; }
+      #loader .half.a { top: 0; } #loader .half.b { bottom: 0; }
+      #loader .rig { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: clamp(20px, 5vh, 44px); transition: transform .5s cubic-bezier(.3, 0, .2, 1), opacity .3s .3s; }
+      #loader svg { width: min(86vw, 620px); overflow: visible; }
+      #loader .side { transform-box: view-box; transform-origin: 50% 50%; }
+      #loader .side.l { transform: scaleX(-1); }
+      #loader .plate { opacity: 0; transform: translateX(110px); transition: transform .34s cubic-bezier(.3, 0, .1, 1), opacity .12s; }
+      #loader[data-step="1"] .p1, #loader[data-step="2"] .p1, #loader[data-step="2"] .p2,
+      #loader[data-step="3"] .plate { opacity: 1; transform: none; }
+      #loader .kg { font-size: clamp(72px, 17vw, 168px); font-weight: 900; font-stretch: 112%; line-height: .8; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+      #loader .kg small { font-size: .26em; letter-spacing: 0; margin-left: .2em; color: #dc2626; }
+      @keyframes bend { 40% { transform: translateY(5px); } }
+      #loader[data-step="1"] svg { animation: bend .3s .26s; }
+      #loader[data-step="2"] svg { animation: bend .3s .26s backwards; }
+      #loader.lift .rig { transform: translateY(-26vh); opacity: 0; }
+      #loader.lift .a { transform: translateY(-101%); } #loader.lift .b { transform: translateY(101%); }
+    </style>
+    <script>
+      (function () {
+        var admin = /^\/admin/.test(location.pathname), seen;
+        try { seen = sessionStorage.getItem("manflag_intro"); sessionStorage.setItem("manflag_intro", "1"); } catch (e) { seen = null; }
+        if (!admin && !seen && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("show-loader");
+        if (location.pathname === "/") {
+          var l = document.createElement("link");
+          l.rel = "preload"; l.as = "image"; l.fetchPriority = "high";
+          l.setAttribute("imagesrcset", "/media/founder-hero-480.webp 480w, /media/founder-hero-800.webp 800w, /media/founder-hero-1200.webp 1200w");
+          l.setAttribute("imagesizes", "(min-width: 768px) and (min-aspect-ratio: 1/1) min(37vw, 68svh), min(86vw, 43svh)");
+          document.head.appendChild(l);
+        }
+      })();
+    </script>
   </head>
   <body>
+    <div id="loader" role="status" aria-label="Loading">
+      <div class="half a"></div>
+      <div class="half b"></div>
+      <div class="rig" aria-hidden="true">
+        <svg viewBox="0 0 620 150">
+          <rect x="60" y="71" width="500" height="8" rx="3" fill="#a3a3a3" />
+          <g class="side r">
+            <rect x="452" y="60" width="9" height="30" rx="2" fill="#d4d4d4" />
+            <rect class="plate p1" x="463" y="5" width="24" height="140" rx="5" fill="#dc2626" />
+            <rect class="plate p2" x="489" y="28" width="17" height="94" rx="4" fill="#525252" />
+            <rect class="plate p3" x="508" y="44" width="12" height="62" rx="3" fill="#fff" />
+          </g>
+          <g class="side l">
+            <rect x="452" y="60" width="9" height="30" rx="2" fill="#d4d4d4" />
+            <rect class="plate p1" x="463" y="5" width="24" height="140" rx="5" fill="#dc2626" />
+            <rect class="plate p2" x="489" y="28" width="17" height="94" rx="4" fill="#525252" />
+            <rect class="plate p3" x="508" y="44" width="12" height="62" rx="3" fill="#fff" />
+          </g>
+        </svg>
+        <div class="kg"><span id="loader-kg">20</span><small>KG</small></div>
+      </div>
+    </div>
+    <script>
+      // 20 kg bar, then a pair of 25s, 10s and 5s
+      if (document.documentElement.classList.contains("show-loader"))
+        [70, 90, 100].forEach(function (kg, i) {
+          setTimeout(function () {
+            document.getElementById("loader").dataset.step = i + 1;
+            setTimeout(function () { document.getElementById("loader-kg").textContent = kg; }, 240);
+          }, 180 + i * 330);
+        });
+    </script>
     <div id="root"></div>
+    <noscript><p style="color:#fff;padding:2rem">ManFlag Fitness, Kusur, Karad. Call +91 97305 02098.</p></noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

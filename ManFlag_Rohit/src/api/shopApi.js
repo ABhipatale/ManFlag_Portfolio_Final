@@ -13,7 +13,7 @@ export const resolveImageUrl = (pathOrUrl) => {
 
 export const formatINR = (amount) => {
   const num = Number(amount || 0);
-  return `₹${num.toLocaleString("en-IN", {
+  return `${num < 0 ? "−" : ""}₹${Math.abs(num).toLocaleString("en-IN", {
     minimumFractionDigits: num % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   })}`;
@@ -48,8 +48,11 @@ export const fetchProducts = (params = {}) =>
 export const fetchCategoryProducts = (slug, params = {}) =>
   shopClient.get(`/categories/${slug}/products`, { params });
 export const fetchProductDetail = (slug) => shopClient.get(`/products/${slug}`);
+export const fetchBrands = () => shopClient.get("/brands");
+/** Current price and stock for cart items, straight from the server. */
+export const checkCart = (items) => shopClient.post("/cart/check", { items });
 export const placeShopOrder = (payload) => shopClient.post("/orders", payload);
 export const lookupShopOrder = (orderNumber, phone) =>
-  shopClient.get(`/orders/${orderNumber}`, { params: { phone } });
+  shopClient.get(`/orders/${encodeURIComponent(orderNumber)}`, { params: { phone } });
 export const submitProductInquiry = (payload) =>
   shopClient.post("/inquiries", payload);

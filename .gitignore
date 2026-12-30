@@ -1,2 +1,5 @@
 .env
 
+
+# Ready-to-upload packages
+/deploy
